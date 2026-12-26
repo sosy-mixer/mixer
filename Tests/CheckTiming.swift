@@ -23,6 +23,7 @@ enum Issue:Error {
     }
     static func main() throws {
         try testCuration()
+        try testTimeline()
         let ref=clip("reference",duration:6,changes:[1,2,3,4,5],flash:75)
         let template=Inspiration(ref)
         precondition(template.traces.count==6)

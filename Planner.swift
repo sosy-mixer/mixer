@@ -39,10 +39,11 @@ struct Shot:Identifiable,Codable {
     var noRetime=false
     var noEffects=false
     var dynamicTitles=[CaptionCue]()
+    var customCurve:[SpeedSlice]?
     var region:Piece {Piece(source:source,start:start,end:start+length)}
     private enum CodingKeys:String,CodingKey {
         case id,source,start,length,rate,focus,pan,title,offset,zoom,dim,trace,pinned,confidence,explanation
-        case emphasis,strengthOverride,focusY,muted,noRetime,noEffects,dynamicTitles
+        case emphasis,strengthOverride,focusY,muted,noRetime,noEffects,dynamicTitles,customCurve
     }
     var duration:Double {length/max(0.1,rate)}
 }
@@ -54,8 +55,8 @@ struct ColorMatch:Codable {
     var captions=0.11
 }
 
-struct Score {
-    var media:[Footage]
+struct Score:Codable {
+    var media:[Footage]=[]
     var music:URL?
     var shots:[Shot]
     var look=1
@@ -72,11 +73,26 @@ struct Score {
     var review=SceneReview()
     var accents=[Double]()
     var ducking=true
+    var allBeats=[Double]()
+    var allAccents=[Double]()
     var musicStart=0.0
     var musicDuration=0.0
     var captionScale=1.0
     var manualCaptionHeight:Double?
     var captionType=0
+    var framing=0
+    var transition=0
+    var exposure=0.0
+    var vibrance=1.0
+    var temperature=0.0
+    var clarity=0.0
+    var vignette=0.0
+    // The document stores media once and restores the derived analysis separately.
+    private enum CodingKeys:String,CodingKey {
+        case shots,look,fx,strength,original,backing,beats,grade,variant,loop,rules,blocked,accents,ducking
+        case allBeats,allAccents,musicStart,musicDuration,captionScale,manualCaptionHeight,captionType
+        case framing,transition,exposure,vibrance,temperature,clarity,vignette
+    }
     var hasCaptions:Bool {shots.contains{!$0.title.isEmpty || !$0.dynamicTitles.isEmpty}}
     var total:Double {shots.reduce(0){$0+$1.duration}}
 }

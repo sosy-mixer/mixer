@@ -42,7 +42,7 @@ enum Director{
 }
 @MainActor final class Voice{
  var task:SFSpeechRecognitionTask?
- func recognize(_ score:Score,_ locale:String)async throws->[String]{
+ func recognize(_ score:Score,_ locale:String)async throws->[CaptionCue]{
   let status:SFSpeechRecognizerAuthorizationStatus=await withCheckedContinuation{c in SFSpeechRecognizer.requestAuthorization{c.resume(returning:$0)}}
   guard status == .authorized,let recognizer=SFSpeechRecognizer(locale:Locale(identifier:locale)),recognizer.isAvailable,recognizer.supportsOnDeviceRecognition else{throw Issue("Bu dil için cihazda konuşma tanıma hazır değil. Dil paketini ve konuşma iznini kontrol et.")}
   try Task.checkCancellation()
@@ -65,11 +65,8 @@ enum Director{
     else if let error{finished=true;c.resume(throwing:error)}
    }
   }
-  var start=0.0
-  return score.shots.map{shot in
-   let end=start+shot.duration
-   defer{start=end}
-   return segments.filter{$0.timestamp>=start && $0.timestamp<end}.map{$0.substring}.joined(separator:locale=="ja-JP" ? "":" ")
-  }
+  try Task.checkCancellation()
+  let words=segments.map{CaptionCue(start:$0.timestamp,end:$0.timestamp+max(0.045,$0.duration),text:$0.substring)}
+  return CaptionText.group(words,compact:locale=="ja-JP")
  }
 }

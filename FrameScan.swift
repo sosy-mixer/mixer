@@ -39,8 +39,8 @@ struct SamplePoint {
     }
 }
 
-struct Footage {
-    let url: URL
+struct Footage: Codable {
+    var url: URL
     let origin: Double
     let length: Double
     let expected: Int
@@ -257,3 +257,74 @@ enum FrameScan {
 }
 
 #endif
+
+// Stable typed fields keep the cache independent of C padding, word size and OS.
+extension SamplePoint:Codable {
+    func encode(to encoder:Encoder)throws {
+        var c=encoder.unkeyedContainer()
+        try c.encode(t)
+        try c.encode(x)
+        try c.encode(y)
+        try c.encode(boxHeight)
+        try c.encode(textY)
+        try c.encode(saliencyOK)
+        try c.encode(textOK)
+        try c.encode(cut)
+        try c.encode(textArea)
+        try c.encode(textLines)
+        try c.encode(volume)
+        try c.encode(confidence)
+        try c.encode(m.luma)
+        try c.encode(m.contrast)
+        try c.encode(m.saturation)
+        try c.encode(m.warmth)
+        try c.encode(m.energy)
+        try c.encode(m.sharpness)
+        try c.encode(m.highlights)
+        try c.encode(m.dx)
+        try c.encode(m.dy)
+        try c.encode(m.zoom)
+        try c.encode(m.difference)
+        try c.encode(m.residual)
+        try c.encode(m.attentionX)
+        try c.encode(m.attentionY)
+        try c.encode(m.attentionWeight)
+        try c.encode(m.detailArea)
+        try c.encode(m.cut);try c.encode(m.flash);try c.encode(m.signature)
+    }
+    init(from decoder:Decoder)throws {
+        var c=try decoder.unkeyedContainer()
+        t=try c.decode(Double.self)
+        x=try c.decode(Double.self)
+        y=try c.decode(Double.self)
+        boxHeight=try c.decode(Double.self)
+        textY=try c.decode(Double?.self)
+        saliencyOK=try c.decode(Bool.self)
+        textOK=try c.decode(Bool.self)
+        cut=try c.decode(Bool.self)
+        textArea=try c.decode(Double.self)
+        textLines=try c.decode(Int.self)
+        volume=try c.decode(Double.self)
+        confidence=try c.decode(Double.self)
+        var a=AFMetrics()
+        a.luma=try c.decode(Double.self)
+        a.contrast=try c.decode(Double.self)
+        a.saturation=try c.decode(Double.self)
+        a.warmth=try c.decode(Double.self)
+        a.energy=try c.decode(Double.self)
+        a.sharpness=try c.decode(Double.self)
+        a.highlights=try c.decode(Double.self)
+        a.dx=try c.decode(Double.self)
+        a.dy=try c.decode(Double.self)
+        a.zoom=try c.decode(Double.self)
+        a.difference=try c.decode(Double.self)
+        a.residual=try c.decode(Double.self)
+        a.attentionX=try c.decode(Double.self)
+        a.attentionY=try c.decode(Double.self)
+        a.attentionWeight=try c.decode(Double.self)
+        a.detailArea=try c.decode(Double.self)
+        a.cut=try c.decode(Int32.self);a.flash=try c.decode(Int32.self)
+        a.signature=try c.decode(UInt64.self)
+        m=a
+    }
+}
