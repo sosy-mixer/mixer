@@ -9,8 +9,8 @@ import UniformTypeIdentifiers
 let rose=Color(red:1,green:0.26,blue:0.44)
 let ice=Color(red:0.57,green:0.91,blue:1)
 let tones:[Color]=[.red,rose,.purple,.orange,.gray,ice,.indigo,.mint]
-let toolNames=["Kurgu","Stil","Efekt","Klip","Ses","Altyazı","Asistan"]
-let glyphs=["wand.and.stars","swatchpalette","sparkles","scissors","waveform","captions.bubble","bubble.left.and.text.bubble.right"]
+let toolNames=["Kurgu","Stil","Efekt","Klip","Ses","Altyazı","Kadraj","Renk","Asistan"]
+let glyphs=["wand.and.stars","swatchpalette","sparkles","scissors","waveform","captions.bubble","viewfinder","slider.horizontal.3","bubble.left.and.text.bubble.right"]
 func stamp(_ t:Double)->String{String(format:"%02d:%02d",Int(max(0,t))/60,Int(max(0,t))%60)}
 @main struct AnimeFlow:App{
  var body:some Scene{WindowGroup{Desk().preferredColorScheme(.dark)}}
@@ -67,8 +67,27 @@ struct Prism:View{
  @Environment(\.accessibilityReduceMotion) var reduced
  @Environment(\.accessibilityDimFlashingLights) var dimFlashes
  @State private var pickAfterTrends=false
+ @State private var sheet:EditorSheet?
+ @Environment(\.scenePhase) private var phase
+ @Environment(\.verticalSizeClass) private var vertical
+ func show(_ target:EditorSheet){s.pause();sheet=target}
+ @ViewBuilder func drawer(_ target:EditorSheet)->some View {
+  switch target{
+  case .rules:RuleSheet(studio:s)
+  case .projects:DraftList(studio:s)
+  case .sources:ReviewSheet(studio:s)
+  case .trim:TrimSheet(studio:s)
+  case .captions:CaptionEditor(studio:s)
+  case .music:MusicSheet(studio:s)
+  }
+ }
  var body:some View{
   content
+   .sheet(item:$sheet){value in drawer(value).presentationDragIndicator(.visible)}
+   .onAppear{s.refreshDrafts()}
+   .onChange(of:phase){_,v in if v == .background {s.pause();s.saveNow()}}
+   .onChange(of:s.fps){_,_ in s.saveSoon()}
+   .onChange(of:s.locale){_,_ in s.saveSoon()}
    .photosPicker(isPresented:$pickerOpen,selection:$picks,maxSelectionCount:kind.many ? 24:1,
                  selectionBehavior:.ordered,matching:.videos,preferredItemEncoding:.current)
    .onChange(of:picks){_,items in
@@ -99,7 +118,7 @@ struct Prism:View{
    }
    .translationTask(s.translation){session in await s.translate(session)}
    .alert("AnimeFlow",isPresented:Binding(get:{!s.message.isEmpty},set:{if !$0{s.message=""}})){Button("Tamam"){s.message=""}}message:{Text(s.message)}
-   .confirmationDialog("Geçerli kurguyu kapat?",isPresented:$clean){Button("Yeni proje",role:.destructive){s.reset()}}message:{Text("Dışa aktardığın videolar korunur.")}
+   .confirmationDialog("Kaydedip projeyi kapat?",isPresented:$clean){Button("Kaydet ve kapat"){s.reset()}}message:{Text("Projelerim bölümünden devam edebilirsin.")}
    .sheet(isPresented:$exporting){exportPanel.presentationDetents([.height(400),.large]).presentationDragIndicator(.visible)}
    .sheet(isPresented:$library){exports}
    .sheet(isPresented:$report){AnalysisReport(studio:s)}
@@ -115,8 +134,13 @@ struct Prism:View{
    RadialGradient(colors:[(s.score.map{tones[$0.look]} ?? rose).opacity(0.22),.clear],center:.topTrailing,startRadius:5,endRadius:435).ignoresSafeArea()
    VStack(spacing:10){
     top
-    if let score=s.score {workspace(score)}else{welcome}
+    if let score=s.score {
+     if score.shots.isEmpty {emptyResult} else {workspace(score)}
+    }else{welcome}
    }.padding(.horizontal,14).padding(.bottom,6).disabled(!s.job.isEmpty)
+   if !s.notice.isEmpty && s.job.isEmpty {
+    VStack{Text(s.notice).font(.footnote.bold()).multilineTextAlignment(.center).padding(.vertical,11).padding(.horizontal,18).glassEffect().padding(.top,53);Spacer()}.allowsHitTesting(false)
+   }
    if !s.job.isEmpty {busy.transition(.scale.combined(with:.opacity))}
   }.tint(rose)
   .animation(reduced ? nil:.snappy,value:s.tool)
@@ -130,7 +154,12 @@ struct Prism:View{
  var top:some View{
   HStack(spacing:8){
    Menu{
+    Button("Projelerim"){show(.projects)}
+    Button("Sahne seçimi"){show(.rules)}
     if s.score != nil{
+     Button("Kaynakları incele"){show(.sources)}
+     Button("Yinele"){s.redo()}.disabled(s.future.isEmpty)
+     Divider()
      Button("Klip ekle"){choose(.more)}
      Button("Dosyalardan klip ekle"){choose(.more,files:true)}
     }else{
@@ -146,16 +175,16 @@ struct Prism:View{
     Button("Trendleri bul"){s.pause();trends=true}
     if !s.scans.isEmpty {Button("Kare analizi"){report=true}}
     Button("Dışa aktarılanlar"){openLibrary()}
-    if s.score != nil {Button("Yeni proje",role:.destructive){clean=true}}
+    if s.score != nil {Button("Kaydet ve kapat"){clean=true}}
    }label:{Image(systemName:"square.stack.3d.up").frame(width:42,height:42)}.glassEffect().accessibilityLabel("Proje ve dosyalar")
    Spacer()
    HStack(spacing:0){Text("Anime");Text("Flow").foregroundStyle(rose)}.font(.system(size:21,weight:.black,design:.rounded)).tracking(-1)
    Spacer()
    if s.score != nil{
-    Button{s.pause();report=true}label:{Image(systemName:"waveform.path.ecg").frame(width:35,height:39)}.glassEffect().accessibilityLabel("Kare analizi")
+    Button{s.redo()}label:{Image(systemName:"arrow.uturn.forward").frame(width:35,height:39)}.disabled(s.future.isEmpty).glassEffect().accessibilityLabel("Yinele")
     Button{s.undo()}label:{Image(systemName:"arrow.uturn.backward").frame(width:35,height:39)}.disabled(s.history.isEmpty).glassEffect().accessibilityLabel("Geri al")
-    Button{s.pause();exporting=true}label:{Image(systemName:"square.and.arrow.up").frame(width:42,height:42)}.glassEffect(.regular.tint(rose).interactive()).accessibilityLabel("Dışa aktar")
-   }else{Button{openLibrary()}label:{Image(systemName:"film.stack").frame(width:42,height:42)}.glassEffect().accessibilityLabel("Dışa aktarılanlar")}
+    Button{s.pause();exporting=true}label:{Image(systemName:"square.and.arrow.up").frame(width:42,height:42)}.glassEffect(.regular.tint(rose).interactive()).disabled(s.current==nil).accessibilityLabel("Dışa aktar")
+   }else{Button{show(.projects)}label:{Image(systemName:"folder").frame(width:42,height:42)}.glassEffect().accessibilityLabel("Projelerim")}
   }.foregroundStyle(.white)
  }
  var welcome:some View{
@@ -188,7 +217,12 @@ struct Prism:View{
      if s.model != nil {
       Button{report=true}label:{Label("Kare raporunu incele",systemImage:"waveform.path.ecg").font(.subheadline).foregroundStyle(ice)}
      }
-     Text("Referans ve müzik isteğe bağlı. Kliplerini seçtiğinde üç dikey kurgu hazırlanır. Videoların cihazında kalır.").font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true).padding(.horizontal,4)
+     HStack {
+      Button{show(.rules)}label:{Label(s.settings.mode.rawValue,systemImage:"slider.horizontal.3")}
+      Spacer()
+      Button{show(.projects)}label:{Label("Projelerim · \(s.drafts.count)",systemImage:"folder")}
+     }.font(.caption.bold()).buttonStyle(.glass)
+     Text("Kliplerini seç. Her kare cihazında incelenir, uygun sahnelerden üç kurgu hazırlanır.").font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true).padding(.horizontal,4)
      Spacer(minLength:4)
      HStack(spacing:10){
       Button{choose(.clips)}label:{Label("Klip seç",systemImage:"plus").font(.headline).frame(maxWidth:.infinity).frame(height:58)}.glassEffect(.regular.tint(rose).interactive())
@@ -208,28 +242,61 @@ struct Prism:View{
    }.padding(16).frame(maxWidth:.infinity,alignment:.leading).foregroundStyle(.white)
   }.glassEffect(.regular.interactive(),in:.rect(cornerRadius:24))
  }
- func workspace(_ score:Score)->some View{
-  VStack(spacing:9){
+ var emptyResult:some View {
+  ScrollView {
+   VStack(spacing:20){
+    Image(systemName:"film.stack").font(.system(size:52)).foregroundStyle(ice)
+    Text("Uygun sahne bulunamadı").font(.title2.bold())
+    Text("Boş veya yinelenen planlar elendi. Korumak istediğin aralığı işaretleyebilir veya seçimi değiştirebilirsin.").multilineTextAlignment(.center).foregroundStyle(.secondary)
+    Button("Aralık seç ve tut"){show(.sources)}.buttonStyle(.glassProminent)
+    Button("Seçimi değiştir"){show(.rules)}.buttonStyle(.glass)
+    Button("Klip ekle"){choose(.more)}.buttonStyle(.glass)
+   }.padding(.top,40)
+  }.frame(maxHeight:.infinity)
+ }
+ @ViewBuilder func workspace(_ score:Score)->some View {
+  if vertical == .compact {
+   GeometryReader{geo in HStack(spacing:14){preview(score);controls(score,compact:true).frame(width:geo.size.width*0.58)}}
+  } else {
+   VStack(spacing:7){preview(score);controls(score,compact:false)}
+  }
+ }
+ func preview(_ score:Score)->some View {
    ZStack(alignment:.bottom){
     PlayerSurface(player:s.player).aspectRatio(CGFloat(9)/16,contentMode:.fit).background(.black).clipShape(RoundedRectangle(cornerRadius:21)).overlay(RoundedRectangle(cornerRadius:21).stroke(.white.opacity(0.15)))
      .onTapGesture{s.play()}
+    if let shot=s.current {
+     VStack{
+      HStack(spacing:6){
+       Button{s.togglePin()}label:{Image(systemName:shot.pinned ? "lock.fill":"lock.open").frame(width:35,height:35)}.glassEffect().accessibilityLabel(shot.pinned ? "Kilidi aç":"Bu sahneyi kilitle")
+       Spacer()
+       Button{show(.sources)}label:{Text(shot.explanation).lineLimit(1).font(.caption2.bold()).padding(9)}.glassEffect()
+      }.padding(6)
+      Spacer()
+     }
+    }
     HStack(spacing:16){
      Button{s.select(max(0,s.selected-1))}label:{Image(systemName:"backward.end.fill")}
      Button{s.play()}label:{Image(systemName:s.playing ? "pause.fill":"play.fill").contentTransition(.symbolEffect(.replace))}
      Button{s.select(min(score.shots.count-1,s.selected+1))}label:{Image(systemName:"forward.end.fill")}
     }.font(.subheadline).padding(.horizontal,16).frame(height:38).glassEffect().padding(.bottom,9)
    }.frame(maxWidth:.infinity,maxHeight:.infinity)
-   HStack{
-    Text(verbatim:stamp(drag ?? s.position))
+ }
+ func controls(_ score:Score,compact:Bool)->some View {
+  VStack(spacing:compact ? 3:8){
+   HStack(spacing:7){
+    Button{s.pause();s.seek(s.position-1/Double(s.fps))}label:{Image(systemName:"backward.frame.fill").frame(width:22,height:30)}.accessibilityLabel("Bir kare geri")
+    Text(verbatim:timecode(drag ?? s.position))
     Slider(value:Binding<Double>(get:{drag ?? min(s.position,max(0.01,score.total))},set:{drag=$0}),in:0...max(0.01,score.total),onEditingChanged:{moving in
      if moving{s.pause()}else if let value=drag{s.seek(value);drag=nil}
     })
     Text(stamp(score.total)).foregroundStyle(.secondary)
+    Button{s.pause();s.seek(s.position+1/Double(s.fps))}label:{Image(systemName:"forward.frame.fill").frame(width:22,height:30)}.accessibilityLabel("Bir kare ileri")
    }.font(.system(.caption,design:.monospaced))
    timeline(score)
    ScrollView{
     panel(score).padding(12).frame(maxWidth:.infinity,alignment:.leading).id(s.tool).transition(.opacity.combined(with:.offset(x:8,y:0)))
-   }.frame(height:146).glassEffect(.regular,in:.rect(cornerRadius:24))
+   }.frame(minHeight:compact ? 58:125,idealHeight:compact ? 102:153,maxHeight:compact ? 143:153).glassEffect(.regular,in:.rect(cornerRadius:24))
    ScrollViewReader{reader in
     ScrollView(.horizontal,showsIndicators:false){
      HStack(spacing:2){
@@ -274,6 +341,8 @@ struct Prism:View{
   case 3:clip(score)
   case 4:soundPanel(score)
   case 5:captionPanel(score)
+  case 6:FramingPanel(studio:s,score:score)
+  case 7:GradePanel(studio:s,score:score)
   default:chatPanel(score)
   }
  }
@@ -293,7 +362,9 @@ struct Prism:View{
     Button{choose(.more)}label:{Image(systemName:"plus")}.buttonStyle(.glass).accessibilityLabel("Klip ekle")
    }
    HStack{
-    Button{s.pause();report=true}label:{Text("\(s.frameCount) kare").foregroundStyle(ice)}
+    Button{show(.sources)}label:{Text("\(s.frameCount) kare").foregroundStyle(ice)}
+    Spacer()
+    Button{show(.rules)}label:{Label(score.rules.mode.rawValue,systemImage:"slider.horizontal.3")}
     Spacer()
     Button{choose(.example)}label:{Text(s.model==nil ? "Referans ekle":"Referansı değiştir")}
    }.font(.caption)
@@ -331,9 +402,13 @@ struct Prism:View{
     HStack{
      Button("Müzik ekle"){choose(.music)}.buttonStyle(.glass)
      if score.music != nil{
+      Button("Başlangıç"){show(.music)}.buttonStyle(.glassProminent)
       Button("Ritme kes"){s.rebuildNow()}.buttonStyle(.glassProminent)
       Button{ s.clearMusic() }label:{Image(systemName:"trash")}
      }
+    }
+    if let item=s.current {
+     Button(item.muted ? "Klip sesini aç":"Klip sesini kapat"){s.edit{$0.shots[s.selected].muted.toggle()}}.font(.caption)
     }
     HStack{Text("Video");Button("−"){s.edit{$0.original=max(0,$0.original-0.1)}};Text("\(Int(score.original*100))%");Button("+"){s.edit{$0.original=min(1,$0.original+0.1)}};Spacer();Text("Müzik");Button("−"){s.edit{$0.backing=max(0,$0.backing-0.1)}};Text("\(Int(score.backing*100))%");Button("+"){s.edit{$0.backing=min(1,$0.backing+0.1)}}}.font(.caption.bold()).buttonStyle(.glass)
    }
@@ -347,8 +422,10 @@ struct Prism:View{
     }.font(.caption)
     HStack{
      TextField("Klip altyazısı",text:$title).textFieldStyle(.roundedBorder)
-     Button("Uygula"){s.edit{$0.shots[s.selected].title=title}}
+     Button("Uygula"){s.edit{$0.shots[s.selected].title=title;$0.shots[s.selected].dynamicTitles=[]}}
+     Button("SRT"){show(.captions)}.buttonStyle(.glass).accessibilityLabel("Altyazı stüdyosu")
     }.onChange(of:s.current?.title,initial:true){_,v in title=v ?? ""}
+    .onChange(of:s.selected){_,_ in title=s.current?.title ?? ""}
    }
  }
  @ViewBuilder func chatPanel(_ score:Score)->some View{
@@ -363,22 +440,31 @@ struct Prism:View{
  @ViewBuilder func clip(_ score:Score)->some View{
   if let shot=s.current{
    let i=s.selected
+   VStack(spacing:7){
+   ScrollView(.horizontal,showsIndicators:false){
+    HStack{
+     Button(shot.pinned ? "Kilidi aç":"Kilitle"){s.togglePin()}
+     Button("Değiştir"){s.replaceShot()}.disabled(shot.pinned)
+     Button("Böl"){s.split()}
+     Button("Kırp"){show(.trim)}
+     Button("Kaynak"){show(.sources)}
+    }.buttonStyle(.glass).font(.caption)
+   }
    ScrollView(.horizontal,showsIndicators:false){
     HStack{
      Button("←"){s.edit{$0.shots.swapAt(i,i-1)};s.select(i-1)}.disabled(i==0)
      Button("→"){s.edit{$0.shots.swapAt(i,i+1)};s.select(i+1)}.disabled(i+1>=score.shots.count)
-     Button("Sil"){s.edit{$0.shots.remove(at:i)}}.disabled(score.shots.count<2)
-     Button("Kopyala"){var copy=shot;copy.id=UUID();s.edit{$0.shots.insert(copy,at:i+1)}}
+     Button("Sil"){s.edit{$0.shots.remove(at:i)}}.disabled(score.shots.count<2 || shot.pinned)
+     Button("Kopyala"){var copy=shot;copy.id=UUID();copy.pinned=false;copy.explanation="Elle kopyalandı";s.edit{$0.shots.insert(copy,at:i+1)}}
      Button(s.matching==nil ? "Benzer sahneler":"Eşleşmeyi kaldır"){s.findSimilar()}
     }.buttonStyle(.glass).font(.caption)
    }
    ScrollView(.horizontal,showsIndicators:false){HStack{
     Menu(String(format:"%.2f×",shot.rate)){ForEach([0.5,0.75,1,1.25,1.5,2],id:\.self){v in Button(String(format:"%.2f×",v)){s.edit{$0.shots[i].rate=v}}}}
-    Button("Kısalt"){s.edit{$0.shots[i].length=min(shot.length,max(0.18,shot.length-0.25))}}
-    Button("Uzat"){s.edit{$0.shots[i].length=min(s.available,shot.length+0.25)}}
-    Button("Sol"){s.edit{$0.shots[i].offset=max(-0.8,shot.offset-0.1)}}
-    Button("Sağ"){s.edit{$0.shots[i].offset=min(0.8,shot.offset+0.1)}}
-   }.font(.caption).buttonStyle(.glass)}
+    Button(shot.noRetime ? "Hız eğrisini aç":"Sabit hız"){s.edit{$0.shots[i].noRetime.toggle();$0.shots[i].customCurve=nil}}
+    Button("Klip efektlerini "+(shot.noEffects ? "aç":"kapat")){s.edit{$0.shots[i].noEffects.toggle()}}
+    }.font(.caption).buttonStyle(.glass)}
+   }
   }
  }
  var busy:some View{

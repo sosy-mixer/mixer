@@ -35,7 +35,7 @@ compile() {
 }
 compile -module-name AnimePulse -application-extension Shared.swift Pulse.swift -o "$W/Pulse"
 compile -module-name AnimeApp -O -whole-module-optimization -import-objc-header FrameCore.h \
-  Shared.swift App.swift Studio.swift Engine.swift Assist.swift FrameScan.swift AudioPulse.swift StyleTiming.swift Curation.swift Highlights.swift Planner.swift EditTiming.swift Drafts.swift Report.swift Trends.swift -o "$APP/AnimeFlow"
+  Shared.swift App.swift Studio.swift Engine.swift Assist.swift FrameScan.swift AudioPulse.swift StyleTiming.swift Curation.swift Highlights.swift Planner.swift EditTiming.swift Drafts.swift Workbench.swift Report.swift Trends.swift -o "$APP/AnimeFlow"
 test "$(xcrun lipo -archs "$APP/AnimeFlow")" = arm64
 test "$(xcrun lipo -archs "$W/Pulse")" = arm64
 plutil -lint "$APP/Info.plist" "$W/Info.plist"
