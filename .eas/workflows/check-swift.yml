@@ -1,0 +1,42 @@
+name: Swift checks
+
+on:
+  push:
+    branches: ['ios-animeflow-deep-frame']
+    paths: ['.eas/workflows/check-swift.yml', 'Tools/CompilerReport.py']
+  workflow_dispatch: {}
+
+jobs:
+  check:
+    name: Typecheck iOS 26
+    runs_on: macos-medium
+    image: macos-tahoe-26.5-xcode-26.6
+    outputs:
+      report: ${{ steps.check.outputs.report }}
+    steps:
+      - uses: eas/checkout
+      - name: Check the app and extension without linking, signing or packaging
+        id: check
+        run: |
+          set -eu
+          check_swift() {
+            xcrun --sdk iphoneos swiftc -sdk "$(xcrun --sdk iphoneos --show-sdk-path)" -target arm64-apple-ios26.0 -swift-version 5 -parse-as-library -typecheck -whole-module-optimization "$@"
+          }
+          loc="$(mktemp)"
+          trap 'rm -f "$loc"' EXIT
+          failed=0
+          check_swift -module-name AnimePulse -application-extension Shared.swift Pulse.swift >> "$loc" 2>&1 || failed=1
+          check_swift -module-name AnimeApp -import-objc-header FrameCore.h Shared.swift App.swift Studio.swift Engine.swift Assist.swift FrameScan.swift AudioPulse.swift StyleTiming.swift Planner.swift Report.swift Trends.swift >> "$loc" 2>&1 || failed=1
+          cat "$loc"
+          if [ "$failed" = 0 ]; then
+            set-output report clean
+          else
+            set-output report "$(python3 Tools/CompilerReport.py < "$loc")"
+          fi
+  result:
+    name: "Source ${{ needs.check.outputs.report }}"
+    needs: [check]
+    runs_on: linux-medium
+    steps:
+      - name: Check the type-checker result
+        run: test "${{ needs.check.outputs.report }}" = clean
