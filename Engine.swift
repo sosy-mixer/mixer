@@ -17,7 +17,7 @@ struct Render {
     let audio:AVMutableAudioMix
 }
 
-struct Section {
+struct SourceSegment {
     let time:Double
     let outputDuration:Double
     let start:Double
@@ -27,7 +27,10 @@ struct Layer {
     let start:Double
     let end:Double
     let transform:CGAffineTransform
-    let segments:[Section]
+    let segments:[SourceSegment]
+    let flashTimes:[Double]
+    let shakeTimes:[Double]
+    let dimFlashes:Bool
     let shot:Shot
     let text:CIImage?
     func sample(_ t:Double,in media:Footage)->SamplePoint {
@@ -104,7 +107,7 @@ enum Engine {
   return img.cgImage.map{CIImage(cgImage:$0)}
  }
 
-    static func make(_ score:Score,width:Int,fps:Int=30)throws->Render {
+    static func make(_ score:Score,width:Int,fps:Int=30,dimFlashes:Bool=false)throws->Render {
         let comp=AVMutableComposition()
         guard let track=comp.addMutableTrack(withMediaType:.video,preferredTrackID:kCMPersistentTrackID_Invalid),
               !score.shots.isEmpty else {throw Issue("Klip seçilmedi.")}
@@ -116,6 +119,7 @@ enum Engine {
         var instructions=[AVVideoCompositionInstructionProtocol]()
         let w=CGFloat(width),h=w*16/9
         var at=CMTime.zero
+        var lastFlash = -1.0
         var loopImage:CIImage?
         if score.loop,let first=score.shots.first,score.media.indices.contains(first.source) {
             let gen=AVAssetImageGenerator(asset:sources[first.source])
@@ -134,15 +138,19 @@ enum Engine {
             else if score.fx.contains(0) {curve=[0.15,0.25,0.40,0.20]}
             else if score.fx.contains(6) {curve=[0.33,0.17,0.17,0.33]}
             else {curve=[1]}
-            var segments=[Section]()
-            let piece=shot.length/Double(curve.count)
+            var segments=[SourceSegment]()
+            let shaped=curve.count==4 && shot.trace != nil
+            let widths=shaped ? (shot.trace?.widths ?? [0.25,0.25,0.25,0.25]):Array(repeating:1.0/Double(curve.count),count:curve.count)
+            var consumed=0.0
             for (i,fraction) in curve.enumerated(){
-                let from=shot.start+piece*Double(i)
+                let piece=shot.length*widths[i]
+                let from=shot.start+consumed
+                consumed+=piece
                 let first=max(src.timeRange.start,mediaTime(item.origin+from))
                 let last=min(CMTimeRangeGetEnd(src.timeRange),mediaTime(item.origin+from+piece))
                 guard last>first else {throw Issue("Klip video süresini aşıyor.")}
                 let range=CMTimeRange(start:first,end:last)
-                let time=mediaTime(shot.duration*fraction)
+                let time=mediaTime(shot.duration*(shaped ? 0.25:fraction))
                 let placed=CMTimeRange(start:at,duration:range.duration)
                 try track.insertTimeRange(range,of:src,at:at)
                 track.scaleTimeRange(placed,toDuration:time)
@@ -153,17 +161,26 @@ enum Engine {
                         let relative=CMTimeSubtract(a,first).seconds/range.duration.seconds
                         let audioAt=CMTimeAdd(at,mediaTime(time.seconds*relative))
                         let audible=CMTimeRange(start:a,end:b)
+                        let audioEnd=hasAudio ? CMTimeRangeGetEnd(sound.timeRange):CMTime.zero
+                        if audioEnd.isNumeric && audioEnd<audioAt {
+                            sound.insertEmptyTimeRange(CMTimeRange(start:audioEnd,end:audioAt))
+                        }
                         try sound.insertTimeRange(audible,of:original,at:audioAt)
                         let stretch=mediaTime(max(1.0/60000,time.seconds*audible.duration.seconds/range.duration.seconds))
                         sound.scaleTimeRange(CMTimeRange(start:audioAt,duration:audible.duration),toDuration:stretch)
                         hasAudio=true
                     }
                 }
-                segments.append(Section(time:at.seconds,outputDuration:time.seconds,start:from,length:piece))
+                segments.append(SourceSegment(time:at.seconds,outputDuration:time.seconds,start:from,length:piece))
                 at=CMTimeAdd(at,time)
             }
+            let duration=at.seconds-start.seconds
+            let flashCues=shot.trace?.flashPositions ?? [0]
+            let flashes=MotionTrace.flashes(flashCues,start:start.seconds,duration:duration,last:&lastFlash)
+            let shakes=(shot.trace?.shakePositions ?? [0]).map{$0*duration}
             let layer=Layer(start:start.seconds,end:at.seconds,transform:src.preferredTransform,
-                            segments:segments,shot:shot,text:caption(shot.title,w))
+                            segments:segments,flashTimes:flashes,shakeTimes:shakes,dimFlashes:dimFlashes,
+                            shot:shot,text:caption(shot.title,w))
             let range=CMTimeRange(start:start,end:at)
             let tail=j==score.shots.count-1 ? loopImage:nil
             instructions.append(FlowInstruction(range,track.trackID,layer,score,tail))
@@ -214,13 +231,18 @@ enum Engine {
   let follow=CGFloat(point.x+layer.shot.offset)
   var zoom:CGFloat=1
   if layer.shot.zoom{zoom+=0.25*max(0,1-CGFloat(delta/0.35))}
-  if fx.contains(8){zoom+=(0.13*u+0.16*hit)*a}
+  if fx.contains(8){
+   let detected=CGFloat(layer.shot.trace?.zoom ?? 0)
+   let push=abs(detected)>0.03 ? abs(detected)*(detected>0 ? u:1-u):0.13*u
+   zoom+=(push+0.16*hit)*a
+  }
   if fx.contains(2){zoom+=0.1*a}
   let scale=max(w/e.width,h/e.height)*zoom
   let blend:CGFloat=u*u*(3-2*u)
   let first=CGFloat(layer.shot.focus),last=CGFloat(layer.shot.pan)
   let focus:CGFloat=follow*0.82+(first+(last-first)*blend)*0.18
-  let dx=fx.contains(2) ? sin(CGFloat(time)*118)*w*0.04*hit:0
+  let shake=CGFloat(MotionTrace.impulses(layer.shakeTimes,at:delta,falloff:0.21))*a
+  let dx=fx.contains(2) ? sin(CGFloat(time)*118)*w*0.04*shake:0
   let x=min(0,max(w-e.width*scale,w/2-focus*e.width*scale+dx))
   let y=min(0,max(h-e.height*scale,h/2-CGFloat(point.y)*e.height*scale))
   var im=source.transformed(by:CGAffineTransform(a:scale,b:0,c:0,d:scale,tx:x-e.minX*scale,ty:y-e.minY*scale)).cropped(to:rect)
@@ -248,8 +270,11 @@ enum Engine {
   if fx.contains(11){
    im=im.applyingFilter("CILineScreen",parameters:["inputWidth":w/260,"inputSharpness":0.28,"inputAngle":1.57])
   }
-  if fx.contains(9) && delta<0.065{im=im.applyingFilter("CIPhotoEffectNoir").applyingFilter("CIColorInvert")}
-  if fx.contains(4) && hit>0{im=im.applyingFilter("CIExposureAdjust",parameters:["inputEV":hit*2.4])}
+  if fx.contains(9) && !layer.dimFlashes && delta<0.065{im=im.applyingFilter("CIPhotoEffectNoir").applyingFilter("CIColorInvert")}
+  if fx.contains(4) && !layer.dimFlashes {
+   let pulse=CGFloat(MotionTrace.impulses(layer.flashTimes,at:delta,falloff:0.105))*a
+   if pulse>0 {im=im.applyingFilter("CIExposureAdjust",parameters:["inputEV":pulse*2.1])}
+  }
   if fx.contains(12) && delta<0.22 {
    let radius=w*CGFloat(delta/0.21)
    let mask=CIFilter(name:"CIRadialGradient",parameters:["inputCenter":CIVector(x:w/2,y:h/2),"inputRadius0":radius,"inputRadius1":radius+w*0.06,"inputColor0":CIColor.white,"inputColor1":CIColor.black])!.outputImage!

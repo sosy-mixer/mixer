@@ -2,7 +2,8 @@ name: AnimeFlow iPhone IPA
 
 on:
   push:
-    branches: ['ios-animeflow-expo']
+    branches: ['ios-animeflow-deep-frame']
+    paths: ['*.swift', 'FrameCore.h', 'build.sh', '.eas/workflows/animeflow.yml']
   workflow_dispatch: {}
 
 defaults:

@@ -45,13 +45,16 @@ enum Director{
  func recognize(_ score:Score,_ locale:String)async throws->[String]{
   let status:SFSpeechRecognizerAuthorizationStatus=await withCheckedContinuation{c in SFSpeechRecognizer.requestAuthorization{c.resume(returning:$0)}}
   guard status == .authorized,let recognizer=SFSpeechRecognizer(locale:Locale(identifier:locale)),recognizer.isAvailable,recognizer.supportsOnDeviceRecognition else{throw Issue("Bu dil için cihazda konuşma tanıma hazır değil. Dil paketini ve konuşma iznini kontrol et.")}
+  try Task.checkCancellation()
   var clean=score;clean.music=nil;clean.original=1
   let composition=try Engine.make(clean,width:360)
   let url=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString+".m4a")
   defer{try? FileManager.default.removeItem(at:url)}
   guard let session=AVAssetExportSession(asset:composition.comp,presetName:AVAssetExportPresetAppleM4A) else{throw Issue("Ses kanalı bulunamadı.")}
   try await session.export(to:url,as:.m4a)
+  try Task.checkCancellation()
   let request=SFSpeechURLRecognitionRequest(url:url)
+  defer{task=nil}
   request.requiresOnDeviceRecognition=true;request.shouldReportPartialResults=false
   let segments:[SFTranscriptionSegment]=try await withCheckedThrowingContinuation{c in
    var finished=false

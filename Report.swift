@@ -17,7 +17,7 @@ struct MotionStrip:View {
     var height=0.0,cut=false
     for j in a..<b {
      let f=frames[j]
-     height=max(height,f.m.energy);if f.m.cut != 0 {cut=true}
+     height=max(height,f.m.energy);if f.cut {cut=true}
     }
     let half:CGFloat=2+CGFloat(height)*middle*0.86
     let rect=CGRect(x:CGFloat(i)*width,y:middle-half,width:max(1,width*0.61),height:half*2)
@@ -33,7 +33,7 @@ struct MotionStrip:View {
 enum AnalysisFile {
  static func csv(_ a:Footage)throws->URL {
   let dest=FileManager.default.temporaryDirectory.appendingPathComponent("AnimeFlow-"+UUID().uuidString+".csv")
-  let header="frame,pts_seconds,luma,contrast,saturation,warmth,motion,sharpness,highlights,camera_x,camera_y,zoom,cut_candidate,flash,subject_x,subject_y,text_y,saliency_ok,text_detector_ok\n"
+  let header="frame,pts_seconds,luma,contrast,saturation,warmth,motion,sharpness,highlights,camera_x,camera_y,zoom,cut_candidate,cut,flash,subject_x,subject_y,text_y,saliency_ok,text_detector_ok\n"
   try Data(header.utf8).write(to:dest,options:.atomic)
   let handle=try FileHandle(forWritingTo:dest)
   defer{try? handle.close()}
@@ -44,7 +44,7 @@ enum AnalysisFile {
    let vals:[Double]=[a.origin+f.t,m.luma,m.contrast,m.saturation,m.warmth,m.energy,m.sharpness,m.highlights,m.dx,m.dy,m.zoom]
    let numbers=vals.map{String($0)}.joined(separator:",")
    let y=f.textY.map{String($0)} ?? ""
-   text+="\(i+1),\(numbers),\(m.cut),\(m.flash),\(f.x),\(f.y),\(y),\(f.saliencyOK),\(f.textOK)\n"
+   text+="\(i+1),\(numbers),\(m.cut),\(f.cut ? 1:0),\(m.flash),\(f.x),\(f.y),\(y),\(f.saliencyOK),\(f.textOK)\n"
    if i%512==511 {try Task.checkCancellation();try handle.write(contentsOf:Data(text.utf8));text=""}
   }
   if !text.isEmpty{try handle.write(contentsOf:Data(text.utf8))}
@@ -101,7 +101,14 @@ struct AnalysisReport:View {
     Slider(value:Binding(get:{Double(pos)},set:{index=Int($0.rounded())}),in:0...Double(max(1,a.count-1)),step:1).tint(rose).disabled(a.count<2)
     Button{index=min(a.count-1,pos+1)}label:{Image(systemName:"forward.frame.fill").frame(width:34,height:38)}.disabled(pos+1>=a.count)
    }
-   HStack{Text("Kare \(pos+1)");Spacer();Text(String(format:"%.4f sn",f.t))}.font(.caption.monospaced())
+   HStack{
+    Text("Kare \(pos+1)")
+    Spacer()
+    if f.cut {Text("Kesim").foregroundStyle(.orange)}
+    else if f.m.flash != 0 {Text("Flaş").foregroundStyle(.yellow)}
+    Spacer()
+    Text(String(format:"%.4f sn",f.t))
+   }.font(.caption.monospaced())
   }.padding(16).glassEffect(.regular,in:.rect(cornerRadius:22))
   HStack(alignment:.center,spacing:18){
    ZStack{

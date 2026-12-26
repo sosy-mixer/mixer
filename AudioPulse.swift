@@ -1,10 +1,13 @@
 import Foundation
+#if canImport(AVFoundation)
 import AVFoundation
 import CoreMedia
 import AudioToolbox
+#endif
 
 // The timeline stores onsets only. No sound from the style reference enters the movie.
 enum AudioPulse {
+    #if canImport(AVFoundation)
     static func detect(_ url:URL,origin:Double?=nil) throws -> [Double] {
         let asset=AVURLAsset(url:url)
         guard let track=asset.tracks(withMediaType:.audio).first else {return []}
@@ -59,6 +62,7 @@ enum AudioPulse {
         return peaks(windows)
     }
 
+    #endif
     static func peaks(_ bins:[(t:Double,v:Double)]) -> [Double] {
         guard bins.count>2 else {return []}
         var prefix=[0.0]

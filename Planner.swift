@@ -1,6 +1,8 @@
 import Foundation
+#if canImport(UIKit)
 import AVFoundation
 import UIKit
+#endif
 
 let looks=["Rage","AMV","Phonk","Emotional","Manga","Cinematic","Dark Aura","Clean"]
 let effects=["Speed Ramp","Motion Blur","Beat Shake","RGB Split","Flash","Glow","Velocity","Manga Panel","3D Zoom","Impact","Glitch","VHS","Mask"]
@@ -15,10 +17,13 @@ struct Shot:Identifiable {
     var focus=0.5
     var pan=0.5
     var title=""
+    #if canImport(UIKit)
     var image:UIImage?
+    #endif
     var offset=0.0
     var zoom=false
     var dim=false
+    var trace:MotionTrace?
     var duration:Double {length/max(0.1,rate)}
 }
 
@@ -48,32 +53,28 @@ struct Score {
 struct Inspiration {
     var spans=[Double]()
     var motion=[Double]()
+    var traces=[MotionTrace]()
     var extra=Set<Int>()
     var grade=ColorMatch()
     var power=0.6
     var suggested=1
     init(_ f:Footage) {
-        let bounds=[0.0]+f.cuts+[f.length]
+        traces=MotionTrace.intervals(duration:f.length,cuts:f.cuts)
         var cursor=0
-        for i in 1..<bounds.count {
-            let d=bounds[i]-bounds[i-1]
-            var e=0.0,n=0
-            while cursor<f.count && f.points[cursor].t<bounds[i] {
-                e+=f.points[cursor].m.energy;cursor+=1;n+=1
-            }
-            if d>=0.16 {
-                spans.append(min(4.8,max(0.25,d)))
-                motion.append(e/Double(max(1,n)))
-            }
+        for point in f.points where !traces.isEmpty {
+            while cursor+1<traces.count && point.t>=traces[cursor+1].start {cursor+=1}
+            let m=point.m
+            traces[cursor].record(point.t,energy:m.energy,zoom:m.zoom,dx:m.dx,dy:m.dy,flash:m.flash != 0)
         }
-        if f.cuts.isEmpty && f.length>5 {spans=[];motion=[]}
+        spans=traces.map{$0.span}
+        motion=traces.map{$0.mean}
         let denominator=Double(max(1,f.count))
         if f.shakes>0 && Double(f.shakes)/f.length>0.25 {extra.insert(2)}
         if f.flashes>0 {extra.insert(4)}
         if Double(f.glow)/denominator>0.10 {extra.insert(5)}
         if Double(f.zooms)/denominator>0.025 {extra.insert(8)}
         if Double(f.blur)/denominator>0.035 {extra.insert(1)}
-        if !motion.isEmpty && (motion.max() ?? 0)-(motion.min() ?? 0)>0.33 {extra.insert(0)}
+        if traces.contains(where:{trace in trace.widths.contains(where:{abs($0-0.25)>0.065})}) {extra.insert(0)}
         grade.contrast=min(1.32,max(0.85,0.82+f.contrast))
         grade.saturation=min(1.28,max(0.68,0.73+f.color*1.3))
         grade.warmth=max(-0.07,min(0.07,f.warmth*0.4))
@@ -115,7 +116,7 @@ enum DirectorCut {
                 }
                 var quality=f.value
                 if f.m.flash != 0 {quality-=0.4}
-                if f.m.cut != 0 {quality-=0.22}
+                if f.cut {quality-=0.22}
                 if let a=match {
                     quality -= abs(f.m.luma-a.m.luma)*0.4
                     quality -= abs(f.m.saturation-a.m.saturation)*0.6
@@ -201,7 +202,8 @@ enum DirectorCut {
                         rank=bestScore
                     }
                 }
-                guard let shot=winner,shot.duration.isFinite,shot.duration>0 else {break}
+                guard var shot=winner,shot.duration.isFinite,shot.duration>0 else {break}
+                if let source,source.traces.indices.contains(k) {shot.trace=source.traces[k]}
                 result.append(shot);uses[shot.source]+=1
                 usage[shot.source].append(shot.start..<(shot.start+shot.length))
                 cursor+=shot.duration
@@ -218,6 +220,7 @@ enum DirectorCut {
         return scores
     }
 
+    #if canImport(UIKit)
     // Thumbnail requests are only for the timeline after the full analysis is complete.
     static func thumbnails(_ score:Score) throws -> Score {
         var result=score
@@ -238,4 +241,5 @@ enum DirectorCut {
         }
         return result
     }
+    #endif
 }

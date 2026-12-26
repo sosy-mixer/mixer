@@ -54,7 +54,8 @@ struct Issue:LocalizedError {
         let scan=try FrameScan.analyze(url,label:"Synthetic VFR"){_ in}
         guard scan.count==207,scan.expected==207,scan.beats.isEmpty else{throw Issue("sample count")}
         for i in pts.indices where abs(pts[i]-scan.points[i].t)>0.001 {throw Issue("bad timestamp \(i)")}
-        guard scan.flashes>0,!scan.cuts.isEmpty else{throw Issue("missing cut or single-frame flash")}
+        guard scan.flashes==1,scan.cuts.count==1,scan.points[60].cut,
+              scan.points[105].m.flash != 0,!scan.points[106].cut else{throw Issue("cut or flash recovery misclassified")}
         print("PASS \(scan.count)/207 display frames, exact variable timestamps, holds, cut and one-frame flash.")
     }
 }

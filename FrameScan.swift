@@ -1,10 +1,12 @@
 import Foundation
+#if canImport(AVFoundation)
 import CoreImage
 import CoreMedia
 import CoreVideo
 import CoreGraphics
 import AVFoundation
 import Vision
+#endif
 
 struct ScanPulse: Sendable {
     var title = ""
@@ -19,6 +21,7 @@ struct ScanPulse: Sendable {
 struct SamplePoint {
     let t: Double
     let m: AFMetrics
+    let cut: Bool
     var x: Double
     var y: Double
     let boxHeight: Double
@@ -65,6 +68,8 @@ struct Footage {
     }
 }
 
+
+#if canImport(AVFoundation)
 func orientedFrame(_ image: CIImage, _ t: CGAffineTransform) -> CIImage {
     // The video track matrix uses a top-left origin. Core Image uses the bottom left.
     let matrix = CGAffineTransform(a:t.a,b: -t.b,c: -t.c,d:t.d,tx:0,ty:0)
@@ -125,7 +130,7 @@ enum FrameScan {
         var visionFrames=0, textFrames=0, captions=0, zooms=0, shakes=0, blur=0, glow=0
         var contrast=0.0,color=0.0,warmth=0.0,energy=0.0
         var lastUpdate=ProcessInfo.processInfo.systemUptime
-        var prevShake=0.0
+        var prevShake=0.0, flashAt = -1.0, preFlashLight=0.0
         while let packet=out.copyNextSampleBuffer() {
             try Task.checkCancellation()
             let shown=Int(af_visible_samples(packet))
@@ -178,9 +183,12 @@ enum FrameScan {
                 var cx=region.map{Double($0.midX)} ?? met.attentionX
                 var cy=region.map{Double($0.midY)} ?? met.attentionY
                 let box=region.map{Double($0.height)} ?? 0
-                let hard=met.cut != 0 && prevPoint?.m.flash != 1
-                if hard && time-(cuts.last ?? 0)>0.105 && duration-time>0.08 {cuts.append(time)}
-                if met.flash != 0 {pulse.flashes+=1}
+                let hard=af_accept_cut(met,time,duration,cuts.last ?? 0,flashAt,preFlashLight) != 0
+                if hard {cuts.append(time)}
+                if met.flash != 0 {
+                    flashAt=time;preFlashLight=prevPoint?.m.luma ?? 0
+                    pulse.flashes+=1
+                }
                 if let last=prevPoint,!hard {
                     let dt=max(0,time-last.t)
                     let blend=min(1,max(0.08,1-exp(-dt*10)))
@@ -194,7 +202,7 @@ enum FrameScan {
                 }
                 if met.highlights>0.07 && met.highlights<0.65 && met.sharpness<0.09 {glow+=1}
                 contrast+=met.contrast;color+=met.saturation;warmth+=met.warmth;energy+=met.energy
-                let point=SamplePoint(t:time,m:met,x:cx,y:cy,boxHeight:box,textY:ty,saliencyOK:visionOK,textOK:textOK)
+                let point=SamplePoint(t:time,m:met,cut:hard,x:cx,y:cy,boxHeight:box,textY:ty,saliencyOK:visionOK,textOK:textOK)
                 points.append(point)
             }
             let now=ProcessInfo.processInfo.systemUptime
@@ -222,3 +230,5 @@ enum FrameScan {
                        contrast:contrast/n,color:color/n,warmth:warmth/n,energy:energy/n)
     }
 }
+
+#endif

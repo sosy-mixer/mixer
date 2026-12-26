@@ -108,6 +108,14 @@ AFN AFMetrics af_measure(const uint8_t *pixels, int w, int h, int rowBytes,
     m.energy=af_clamp(2.0*m.difference+2.6*displacement+1.6*m.sharpness,1);
     return m;
 }
+// A white flash often produces a second, large difference as the image returns.
+// Keep all measurements, but only an accepted cut starts a new edit interval.
+AFN int af_accept_cut(AFMetrics m, double t, double duration, double lastCut,
+                      double flashAt, double preFlashLight) {
+    if (!m.cut || t-lastCut<=0.105 || duration-t<=0.08) return 0;
+    if (t>=flashAt && t-flashAt<=0.135 && af_abs(m.luma-preFlashLight)<0.115) return 0;
+    return 1;
+}
 #if defined(__APPLE__) && defined(__OBJC__)
 #import <CoreMedia/CoreMedia.h>
 // Count presentation samples. A packet marked decode-only is not a displayed frame.

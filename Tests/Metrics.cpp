@@ -12,6 +12,10 @@ constexpr bool testExposureAndMovement() {
     auto cut=af_measure(a,w,h,w*4,l0,l1,flash.luma);
     auto hold=af_measure(a,w,h,w*4,l1,l0,cut.luma);
     if(!cut.cut || hold.difference || hold.dx || hold.zoom) return false;
+    if (af_accept_cut(cut,2.01,10,1,2,dark.luma)) return false;
+    if (!af_accept_cut(cut,2.5,10,1,2,dark.luma)) return false;
+    if (af_accept_cut(cut,1.01,10,1,-1,0)) return false;
+    if (af_accept_cut(cut,9.95,10,2,-1,0)) return false;
     for(int y=0;y<h;y++) for(int x=0;x<w;x++) for(int c=0;c<3;c++) {
         int i=y*w+x;
         a[4*i+c]=(x*47+y*17+x*y*9)%240;

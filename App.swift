@@ -65,6 +65,8 @@ struct Prism:View{
  @State var libraryURLs=[URL]()
  @Namespace var glass
  @Environment(\.accessibilityReduceMotion) var reduced
+ @Environment(\.accessibilityDimFlashingLights) var dimFlashes
+ @State private var pickAfterTrends=false
  var body:some View{
   content
    .photosPicker(isPresented:$pickerOpen,selection:$picks,maxSelectionCount:kind.many ? 24:1,
@@ -101,7 +103,10 @@ struct Prism:View{
    .sheet(isPresented:$exporting){exportPanel.presentationDetents([.height(400),.large]).presentationDragIndicator(.visible)}
    .sheet(isPresented:$library){exports}
    .sheet(isPresented:$report){AnalysisReport(studio:s)}
-   .sheet(isPresented:$trends){TrendBrowser{trends=false;choose(.example)}}
+   .sheet(isPresented:$trends,onDismiss:{
+    if pickAfterTrends {pickAfterTrends=false;choose(.example)}
+   }){TrendBrowser{pickAfterTrends=true;trends=false}}
+   .onChange(of:dimFlashes,initial:true){_,v in s.updateFlashSetting(v)}
    .sheet(isPresented:Binding(get:{s.output != nil},set:{if !$0{s.output=nil}})){if let url=s.output{finished(url)}}
  }
  var content:some View{
@@ -138,7 +143,7 @@ struct Prism:View{
     Button("Müzik ekle"){choose(.music)}
     if s.musicURL != nil {Button("Müziği kaldır"){s.clearMusic()}}
     Divider()
-    Button("Trendleri bul"){trends=true}
+    Button("Trendleri bul"){s.pause();trends=true}
     if !s.scans.isEmpty {Button("Kare analizi"){report=true}}
     Button("Dışa aktarılanlar"){openLibrary()}
     if s.score != nil {Button("Yeni proje",role:.destructive){clean=true}}
@@ -283,8 +288,8 @@ struct Prism:View{
     }
    }
    HStack{
-    Menu{ForEach([15,30,45,60],id:\.self){n in Button("\(n) sn"){s.seconds=Double(n);s.rebuildNow()}}}label:{Text("\(Int(s.seconds)) sn").font(.caption.bold())}.buttonStyle(.glass)
-    Button("Otomatik kurgu"){s.automatic=true;s.rebuildNow()}.font(.caption.bold()).buttonStyle(.glassProminent)
+    Menu{ForEach([15,30,45,60],id:\.self){n in Button("\(n) sn"){s.rebuildNow(target:Double(n))}}}label:{Text("\(Int(s.seconds)) sn").font(.caption.bold())}.buttonStyle(.glass)
+    Button("Otomatik kurgu"){s.rebuildNow(auto:true)}.font(.caption.bold()).buttonStyle(.glassProminent)
     Button{choose(.more)}label:{Image(systemName:"plus")}.buttonStyle(.glass).accessibilityLabel("Klip ekle")
    }
    HStack{
@@ -298,7 +303,7 @@ struct Prism:View{
    ScrollView(.horizontal,showsIndicators:false){
     HStack{
      ForEach(looks.indices,id:\.self){i in
-      Button{s.automatic=false;s.edit{$0.look=i;$0.fx=Set(defaultsFX[i])};s.rebuildNow()}label:{
+      Button{s.rebuildNow(look:i)}label:{
        ZStack(alignment:.bottomLeading){
         if let img=s.current?.image{Image(uiImage:img).resizable().scaledToFill().frame(width:90,height:95).clipped().saturation(i==4 ? 0:1)}
         LinearGradient(colors:[tones[i].opacity(0.32),.black.opacity(0.82)],startPoint:.top,endPoint:.bottom)
@@ -318,7 +323,7 @@ struct Prism:View{
       }
      }
     }}
-    HStack{Text("Yoğunluk").font(.caption);Slider(value:$intensity,in:0...1){moving in if !moving{s.edit{$0.strength=intensity}}}}.onAppear{intensity=score.strength}
+    HStack{Text("Yoğunluk").font(.caption);Slider(value:$intensity,in:0...1){moving in if !moving{s.edit{$0.strength=intensity}}}}.onChange(of:score.strength,initial:true){_,v in intensity=v}
    }
  }
  @ViewBuilder func soundPanel(_ score:Score)->some View{
