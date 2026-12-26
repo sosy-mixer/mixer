@@ -23,6 +23,7 @@ constexpr bool testExposureAndMovement() {
     }
     auto orig=af_measure(a,w,h,w*4,l0,nullptr,0);
     auto moved=af_measure(b,w,h,w*4,l1,l0,orig.luma);
+    if (orig.signature==0 || orig.detailArea<0.6 || dark.signature!=0) return false;
     return moved.dx>0.04 && moved.residual<0.01 && !moved.cut && moved.energy>0;
 }
 static_assert(testExposureAndMovement(),"expected exposure, flash, cut, duplicate and pan");

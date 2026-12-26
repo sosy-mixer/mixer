@@ -1,7 +1,7 @@
 import Foundation
 
 // A transferable trace stores timing and motion only. It never contains reference media.
-struct MotionTrace {
+struct MotionTrace:Codable {
     let start:Double
     let span:Double
     var frameCount=0

@@ -12,6 +12,8 @@ typedef struct {
     double luma, contrast, saturation, warmth, energy, sharpness, highlights;
     double dx, dy, zoom, difference, residual, attentionX, attentionY, attentionWeight;
     int cut, flash;
+    uint64_t signature;
+    double detailArea;
 } AFMetrics;
 
 AFN double af_abs(double x) { return x < 0 ? -x : x; }
@@ -80,6 +82,29 @@ AFN AFMetrics af_measure(const uint8_t *pixels, int w, int h, int rowBytes,
     m.attentionX=weight>0?sx/(w*weight):0.5;
     m.attentionY=weight>0?sy/(h*weight):0.5;
     m.attentionWeight=weight/area;
+    // A small luminance layout for perceptual matching. Avoid using flat or
+    // nearly uniform images to infer that two distinct shots are identical.
+    uint64_t sig=0;
+    int detailed=0;
+    for(int gy=0;gy<8;gy++){
+        for(int gx=0;gx<8;gx++){
+            int x0=w*gx/8,x1=w*(gx+1)/8;
+            int y0=h*gy/8,y1=h*(gy+1)/8;
+            unsigned int total=0,number=0,lo=255,hi=0;
+            for(int yy=y0;yy<y1;yy+=2){
+                for(int xx=x0;xx<x1;xx+=2){
+                    unsigned int pixel=gray[yy*w+xx];
+                    total+=pixel;number++;
+                    if(pixel<lo)lo=pixel;
+                    if(pixel>hi)hi=pixel;
+                }
+            }
+            if(number && total>m.luma*255.0*number) sig|=((uint64_t)1<<(gy*8+gx));
+            if(hi-lo>=24) detailed++;
+        }
+    }
+    m.detailArea=detailed/64.0;
+    m.signature=m.contrast>0.033 ? sig:0;
     if(!prev) return m;
     double best=af_cost(gray,prev,w,h,0,0,0);
     int bx=0,by=0,bz=0;

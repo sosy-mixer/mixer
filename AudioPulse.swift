@@ -5,12 +5,31 @@ import CoreMedia
 import AudioToolbox
 #endif
 
-// The timeline stores onsets only. No sound from the style reference enters the movie.
+struct AudioProfile {
+    var beats=[Double]()
+    var accents=[Double]()
+    var windows=[(t:Double,v:Double)]()
+    var baseline=0.02
+    // Volume is a relevance cue, not evidence of speech.
+    func level(around t:Double,cursor:inout Int)->Double {
+        while cursor<windows.count && windows[cursor].t<t-0.065 {cursor+=1}
+        var peak=0.0,index=cursor
+        while index<windows.count && windows[index].t<=t+0.045 {
+            peak=max(peak,windows[index].v);index+=1
+        }
+        return min(1,peak/max(0.018,baseline))
+    }
+}
+
+// Only envelope values and onsets are retained. No reference audio is used in an edit.
 enum AudioPulse {
     #if canImport(AVFoundation)
     static func detect(_ url:URL,origin:Double?=nil) throws -> [Double] {
+        try analyze(url,origin:origin).beats
+    }
+    static func analyze(_ url:URL,origin:Double?=nil) throws -> AudioProfile {
         let asset=AVURLAsset(url:url)
-        guard let track=asset.tracks(withMediaType:.audio).first else {return []}
+        guard let track=asset.tracks(withMediaType:.audio).first else {return AudioProfile()}
         let offset=origin ?? track.timeRange.start.seconds
         let reader=try AVAssetReader(asset:asset)
         let opts:[String:Any]=[
@@ -26,6 +45,7 @@ enum AudioPulse {
         defer {if reader.status == .reading {reader.cancelReading()}}
         var windows=[(t:Double,v:Double)](), energy=0.0, previous=0.0, start=0.0, lastValue=0.0
         var count=0
+        var rms=[(t:Double,v:Double)]()
         while let packet=out.copyNextSampleBuffer() {
             try Task.checkCancellation()
             try autoreleasepool {
@@ -52,17 +72,36 @@ enum AudioPulse {
                     energy+=power/Double(channels)+high*high*0.6;count+=1
                     if count>=span {
                         let level=sqrt(energy/Double(count))
-                        windows.append((start,max(0,level-previous)))
+                        if start.isFinite,level.isFinite {
+                            windows.append((start,max(0,level-previous)))
+                            rms.append((start,level))
+                        }
                         previous=level;count=0;energy=0
                     }
                 }
             }
         }
         guard reader.status == .completed else {throw reader.error ?? Issue("Ses analizi yarıda kaldı.")}
-        return peaks(windows)
+        return profile(windows,rms:rms)
     }
-
     #endif
+    static func profile(_ bins:[(t:Double,v:Double)],rms:[(t:Double,v:Double)])->AudioProfile {
+        let hits=peaks(bins)
+        guard !rms.isEmpty else{return AudioProfile(beats:hits)}
+        var levels=rms.map{$0.v}
+        levels.sort()
+        let base=levels[min(levels.count-1,Int(Double(levels.count)*0.85))]
+        var index=0, attack=[Double]()
+        for hit in hits {
+            while index<bins.count && bins[index].t<hit-0.001 {index+=1}
+            attack.append(index<bins.count ? bins[index].v:0)
+        }
+        let sorted=attack.sorted()
+        let limit=sorted.isEmpty ? Double.infinity:sorted[min(sorted.count-1,Int(Double(sorted.count)*0.70))]
+        var strong=[Double]()
+        for i in hits.indices where attack[i]>=limit && hits[i]-(strong.last ?? -1)>0.42 {strong.append(hits[i])}
+        return AudioProfile(beats:hits,accents:strong,windows:rms,baseline:max(0.018,base))
+    }
     static func peaks(_ bins:[(t:Double,v:Double)]) -> [Double] {
         guard bins.count>2 else {return []}
         var prefix=[0.0]

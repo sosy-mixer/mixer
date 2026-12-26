@@ -22,6 +22,7 @@ enum Issue:Error {
             blur:0,glow:0,beatMatches:0,contrast:0.25,color:0.30,warmth:0,energy:0.3)
     }
     static func main() throws {
+        try testCuration()
         let ref=clip("reference",duration:6,changes:[1,2,3,4,5],flash:75)
         let template=Inspiration(ref)
         precondition(template.traces.count==6)

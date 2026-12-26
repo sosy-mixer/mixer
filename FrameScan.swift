@@ -28,6 +28,10 @@ struct SamplePoint {
     let textY: Double?
     let saliencyOK: Bool
     let textOK: Bool
+    var textArea=0.0
+    var textLines=0
+    var volume=0.0
+    var confidence=0.0
     var value: Double {
         let light = min(m.luma,1-m.luma)*2
         let edges = min(1,m.sharpness*9)
@@ -56,15 +60,18 @@ struct Footage {
     let color: Double
     let warmth: Double
     let energy: Double
+    var accents=[Double]()
+    var hasSound=false
     var pace: Double { length/Double(cuts.count+1) }
     var count: Int { points.count }
-    func point(_ t: Double) -> SamplePoint {
+    func point(_ t: Double) -> SamplePoint {points[pointIndex(t)]}
+    func pointIndex(_ t:Double)->Int {
         var lo=0,hi=points.count
         while lo < hi {
             let mid=(lo+hi)/2
             if points[mid].t <= t {lo=mid+1} else {hi=mid}
         }
-        return points[max(0,lo-1)]
+        return max(0,lo-1)
     }
 }
 
@@ -175,7 +182,8 @@ enum FrameScan {
                 if visionOK {visionFrames+=1}
                 if textOK {textFrames+=1}
                 let map=attention.results?.first as? VNSaliencyImageObservation
-                let region=map?.salientObjects?.max(by:{$0.confidence<$1.confidence})?.boundingBox
+                let subject=map?.salientObjects?.max(by:{$0.confidence<$1.confidence})
+                let region=subject?.boundingBox
                 let rects=words.results ?? []
                 let title=rects.max(by:{$0.boundingBox.width<$1.boundingBox.width})?.boundingBox
                 let ty=title.map {Double($0.midY)}
@@ -191,9 +199,15 @@ enum FrameScan {
                 }
                 if let last=prevPoint,!hard {
                     let dt=max(0,time-last.t)
-                    let blend=min(1,max(0.08,1-exp(-dt*10)))
-                    cx=last.x+(cx-last.x)*blend
-                    cy=last.y+(cy-last.y)*blend
+                    let blend=min(1,max(0.035,1-exp(-dt*9.5)))
+                    // Suppress small crop oscillations, hold through a strobe, limit pan speed.
+                    let budget=max(0.005,dt*0.96)
+                    func stable(_ prior:Double,_ goal:Double)->Double{
+                        let d=goal-prior
+                        if met.flash != 0 || abs(d)<0.019 {return prior}
+                        return min(1,max(0,prior+min(budget,max(-budget,d*blend))))
+                    }
+                    cx=stable(last.x,cx);cy=stable(last.y,cy)
                     if abs(met.zoom)>0.035 || (box>0 && last.boxHeight>0 && abs(box-last.boxHeight)>0.065) {zooms+=1}
                     if last.m.dx*met.dx < -0.00022 || last.m.dy*met.dy < -0.00022 {
                         if time-prevShake>0.09 {shakes+=1;prevShake=time}
@@ -202,7 +216,10 @@ enum FrameScan {
                 }
                 if met.highlights>0.07 && met.highlights<0.65 && met.sharpness<0.09 {glow+=1}
                 contrast+=met.contrast;color+=met.saturation;warmth+=met.warmth;energy+=met.energy
-                let point=SamplePoint(t:time,m:met,cut:hard,x:cx,y:cy,boxHeight:box,textY:ty,saliencyOK:visionOK,textOK:textOK)
+                var point=SamplePoint(t:time,m:met,cut:hard,x:cx,y:cy,boxHeight:box,textY:ty,saliencyOK:visionOK,textOK:textOK)
+                point.textLines=rects.count
+                point.textArea=min(1,rects.reduce(0.0){$0+Double($1.boundingBox.width*$1.boundingBox.height)})
+                point.confidence=Double(subject?.confidence ?? 0)
                 points.append(point)
             }
             let now=ProcessInfo.processInfo.systemUptime
@@ -216,7 +233,14 @@ enum FrameScan {
         }
         try Task.checkCancellation()
         pulse.title=label+" · Ses analizi";progress(pulse)
-        let beats=try AudioPulse.detect(url,origin:start)
+        let audio=try AudioPulse.analyze(url,origin:start)
+        let beats=audio.beats
+        var audioCursor=0
+        for i in points.indices {
+            if i%512==0 {try Task.checkCancellation()}
+            let pt=points[i].t
+            points[i].volume=audio.level(around:pt,cursor:&audioCursor)
+        }
         var near=0,j=0
         for t in cuts {
             while j<beats.count && beats[j]<t-0.08 {j+=1}
@@ -227,7 +251,8 @@ enum FrameScan {
         return Footage(url:url,origin:start,length:duration,expected:expected,points:points,beats:beats,cuts:cuts,
                        visionFrames:visionFrames,textFrames:textFrames,detectedText:captions,flashes:pulse.flashes,
                        zooms:zooms,shakes:shakes,blur:blur,glow:glow,beatMatches:near,
-                       contrast:contrast/n,color:color/n,warmth:warmth/n,energy:energy/n)
+                       contrast:contrast/n,color:color/n,warmth:warmth/n,energy:energy/n,
+                       accents:audio.accents,hasSound:!audio.windows.isEmpty)
     }
 }
 

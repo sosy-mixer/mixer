@@ -8,7 +8,12 @@ let looks=["Rage","AMV","Phonk","Emotional","Manga","Cinematic","Dark Aura","Cle
 let effects=["Speed Ramp","Motion Blur","Beat Shake","RGB Split","Flash","Glow","Velocity","Manga Panel","3D Zoom","Impact","Glitch","VHS","Mask"]
 let defaultsFX:[[Int]]=[[0,2,9],[1,5,8],[2,3,6,10],[5],[7,9,12],[1,8],[3,5,11],[]]
 
-struct Shot:Identifiable {
+struct CaptionCue:Codable {
+    var start:Double
+    var end:Double
+    var text:String
+}
+struct Shot:Identifiable,Codable {
     var id=UUID()
     var source:Int
     var start:Double
@@ -24,10 +29,25 @@ struct Shot:Identifiable {
     var zoom=false
     var dim=false
     var trace:MotionTrace?
+    var pinned=false
+    var confidence=0.0
+    var explanation="Elle seçildi"
+    var emphasis=1.0
+    var strengthOverride:Double?
+    var focusY=0.0
+    var muted=false
+    var noRetime=false
+    var noEffects=false
+    var dynamicTitles=[CaptionCue]()
+    var region:Piece {Piece(source:source,start:start,end:start+length)}
+    private enum CodingKeys:String,CodingKey {
+        case id,source,start,length,rate,focus,pan,title,offset,zoom,dim,trace,pinned,confidence,explanation
+        case emphasis,strengthOverride,focusY,muted,noRetime,noEffects,dynamicTitles
+    }
     var duration:Double {length/max(0.1,rate)}
 }
 
-struct ColorMatch {
+struct ColorMatch:Codable {
     var contrast=1.0
     var saturation=1.0
     var warmth=0.0
@@ -47,6 +67,17 @@ struct Score {
     var grade=ColorMatch()
     var variant=0
     var loop=false
+    var rules=SelectionRules()
+    var blocked=[Piece]()
+    var review=SceneReview()
+    var accents=[Double]()
+    var ducking=true
+    var musicStart=0.0
+    var musicDuration=0.0
+    var captionScale=1.0
+    var manualCaptionHeight:Double?
+    var captionType=0
+    var hasCaptions:Bool {shots.contains{!$0.title.isEmpty || !$0.dynamicTitles.isEmpty}}
     var total:Double {shots.reduce(0){$0+$1.duration}}
 }
 
@@ -88,12 +119,6 @@ struct Inspiration {
 }
 
 enum DirectorCut {
-    struct Candidate {
-        let slot:Int
-        let moment:SamplePoint
-        let score:Double
-        let focus:Double
-    }
     static func bestLook(_ f:Footage)->Int {
         if f.color<0.045 && f.contrast>0.23 {return 4}
         if f.pace<0.75 && f.energy>0.24 {return 0}
@@ -102,34 +127,6 @@ enum DirectorCut {
         if f.energy<0.09 && f.pace>3 {return 3}
         if f.contrast<0.19 && f.pace>2.4 {return 5}
         return f.energy<0.14 ? 7:1
-    }
-    static func candidates(_ clips:[Footage],_ match:SamplePoint?) throws -> [[Candidate]] {
-        var all=[[Candidate]]()
-        for (index,c) in clips.enumerated(){
-            var picks=[Candidate](),peak:Candidate?,bin = -1
-            for (j,f) in c.points.enumerated(){
-                if j%256==0 {try Task.checkCancellation()}
-                let bucket=Int(f.t*5.0)
-                if bucket != bin {
-                    if let best=peak {picks.append(best)}
-                    peak=nil;bin=bucket
-                }
-                var quality=f.value
-                if f.m.flash != 0 {quality-=0.4}
-                if f.cut {quality-=0.22}
-                if let a=match {
-                    quality -= abs(f.m.luma-a.m.luma)*0.4
-                    quality -= abs(f.m.saturation-a.m.saturation)*0.6
-                    quality -= abs(f.m.contrast-a.m.contrast)*0.8
-                    quality -= abs(f.boxHeight-a.boxHeight)*0.3
-                }
-                if peak==nil || quality>(peak?.score ?? 0) {peak=Candidate(slot:index,moment:f,score:quality,focus:f.x)}
-            }
-            if let best=peak {picks.append(best)}
-            guard !picks.isEmpty else {throw Issue("Bu klipte kurgu noktası yok.")}
-            all.append(picks)
-        }
-        return all
     }
     static func snap(_ t:Double,after:Double,beats:[Double],margin:Double)->Double {
         var a=0,b=beats.count
@@ -142,82 +139,29 @@ enum DirectorCut {
         return picked
     }
     static func options(_ base:Score,seconds:Double,look:Int,reference:Footage?,match:SamplePoint?) throws -> [Score] {
-        let clips=base.media
-        guard !clips.isEmpty,looks.indices.contains(look) else {throw Issue("Önce klip ekle.")}
-        let source=reference.map{Inspiration($0)}
-        let pools=try candidates(clips,match)
-        let totalLength=clips.reduce(0.0){$0+$1.length}
-        let goal=min(totalLength,max(0.18,seconds))
-        let standard=[1.05,2.1,1.2,3.75,1.8,3.4,2.15,2.65][look]
-        var scores=[Score]()
-        for variant in 0..<3 {
-            var result=[Shot](),cursor=0.0
-            var uses=Array(repeating:0,count:clips.count)
-            var usage=clips.map{_ in [Range<Double>]()}
-            while goal-cursor>=0.15 {
-                try Task.checkCancellation()
-                let i=result.count,remain=goal-cursor
-                let k=i%max(1,source?.spans.count ?? 0)
-                var pace=standard
-                var target=[0.78,0.44,0.67,0.14,0.5,0.2,0.36,0.24][look]
-                if let template=source,!template.spans.isEmpty {
-                    pace=template.spans[k]
-                    target=template.motion[k]
-                }
-                pace *= [1.0,0.79,1.25][variant]
-                pace=min(5.4,max(0.23,pace))
-                if clips.count-i>1 {pace=min(pace,max(0.23,remain/Double(clips.count-i)))}
-                let aim=min(goal,cursor+pace)
-                var end=snap(aim,after:cursor,beats:base.beats,margin:min(0.20,pace*0.27))
-                if goal-end<0.18 || aim>=goal-0.03 {end=goal}
-                let intended=min(remain,max(0.15,end-cursor))
-                var winner:Shot?,rank = -Double.infinity
-                for slot in clips.indices {
-                    let c=clips[slot]
-                    let avail=c.length
-                    let desiredRate=variant==1 ? 1.08:(variant==2 ? 0.91:1.0)
-                    let length=min(avail,intended*desiredRate)
-                    let rate=length/intended>=0.67 ? length/intended:1.0
-                    guard length>=0.14 else {continue}
-                    var best:Candidate?
-                    var bestStart=0.0
-                    var bestScore = -Double.infinity
-                    for item in pools[slot] {
-                        let mark=item.moment
-                        let t=min(avail-length,max(0,mark.t-length*(variant==2 ? 0.45:0.22)))
-                        let r=t..<(t+length)
-                        var utility=item.score-abs(mark.m.energy-target)*0.7
-                        utility+=sin(Double(i+1)*3.87+Double(variant)*5.31+mark.t*1.73)*0.10
-                        if usage[slot].contains(where:{$0.overlaps(r)}) {utility-=1.4}
-                        if utility>bestScore {bestScore=utility;bestStart=t;best=item}
-                    }
-                    guard let choice=best else {continue}
-                    bestScore-=Double(uses[slot])*0.10
-                    if uses[slot]==0 {bestScore+=2.3}
-                    if result.last?.source==slot && clips.count>1 {bestScore-=0.2}
-                    if length/intended<0.67 {bestScore-=0.38}
-                    if bestScore>rank {
-                        let finish=c.point(bestStart+length)
-                        winner=Shot(source:slot,start:bestStart,length:length,rate:rate,focus:choice.focus,pan:finish.x)
-                        rank=bestScore
-                    }
-                }
-                guard var shot=winner,shot.duration.isFinite,shot.duration>0 else {break}
-                if let source,source.traces.indices.contains(k) {shot.trace=source.traces[k]}
-                result.append(shot);uses[shot.source]+=1
-                usage[shot.source].append(shot.start..<(shot.start+shot.length))
-                cursor+=shot.duration
+        guard !base.media.isEmpty,looks.indices.contains(look),seconds.isFinite else {throw Issue("Önce klip ekle.")}
+        let template=reference.map{Inspiration($0)}
+        let library=try HighlightBank(base,match:match)
+        var versions=[Score]()
+        for i in 0..<3 {
+            try Task.checkCancellation()
+            var edit=base
+            edit.look=look
+            edit.variant=i
+            edit.review=library.report
+            edit.fx=Set(defaultsFX[look])
+            if let r=template {
+                edit.fx.formUnion(r.extra);edit.grade=r.grade;edit.strength=r.power
+            } else {edit.grade=ColorMatch()}
+            if i==1 {edit.fx.insert(8);edit.strength=min(1,edit.strength+0.10)}
+            if i==2 {edit.fx.remove(2);edit.fx.remove(9);edit.strength=max(0.12,edit.strength-0.16)}
+            if base.rules.mode == .story && base.rules.protectQuiet {
+                edit.fx.subtract([4,9,10]);edit.strength=min(0.68,edit.strength)
             }
-            guard !result.isEmpty else {throw Issue("Klipler çok kısa. Daha uzun bir video dene.")}
-            var s=base;s.shots=result;s.look=look;s.variant=variant;s.fx=Set(defaultsFX[look])
-            if let r=source {
-                s.fx.formUnion(r.extra);s.grade=r.grade;s.strength=r.power
-            } else {s.grade=ColorMatch()}
-            if variant==1 {s.fx.insert(8);s.strength=min(1,s.strength+0.1)}
-            if variant==2 {s.fx.remove(2);s.fx.remove(9);s.strength=max(0.12,s.strength-0.16)}
-            scores.append(s)
+            edit.shots=try library.arrange(edit,seconds:seconds,reference:template)
+            versions.append(edit)
         }
-        return scores
+        return versions
     }
 
     #if canImport(UIKit)
