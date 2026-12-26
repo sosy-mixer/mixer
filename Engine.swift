@@ -43,14 +43,14 @@ final class FlowInstruction:NSObject,AVVideoCompositionInstructionProtocol {
     let timeRange:CMTimeRange
     let enablePostProcessing=false
     let containsTweening=true
-    let requiredSourceTrackIDs:[NSValue]?
+    var requiredSourceTrackIDs:[NSValue]? { [NSNumber(value:trackID)] }
     let passthroughTrackID:CMPersistentTrackID=kCMPersistentTrackID_Invalid
     let trackID:CMPersistentTrackID
     let layer:Layer
     let score:Score
     let tail:CIImage?
     init(_ range:CMTimeRange,_ id:CMPersistentTrackID,_ layer:Layer,_ score:Score,_ tail:CIImage?) {
-        timeRange=range;trackID=id;requiredSourceTrackIDs=[NSNumber(value:id)]
+        timeRange=range;trackID=id
         self.layer=layer;self.score=score;self.tail=tail
         super.init()
     }
@@ -102,7 +102,9 @@ enum Engine {
    let p=NSMutableParagraphStyle();p.alignment = .center
    let shadow=NSShadow();shadow.shadowColor=UIColor.black;shadow.shadowBlurRadius=w*0.012
    let attrs:[NSAttributedString.Key:Any]=[.paragraphStyle:p,.font:UIFont.systemFont(ofSize:w*0.056,weight:.heavy),.foregroundColor:UIColor.white,.strokeWidth:-3,.strokeColor:UIColor.black,.shadow:shadow]
-   (text as NSString).draw(in:CGRect(x:w*0.055,y:0,width:w*0.89,height:size.height),with:[.usesLineFragmentOrigin,.usesFontLeading],attributes:attrs,context:nil)
+   let rect=CGRect(x:w*0.055,y:0,width:w*0.89,height:size.height)
+   let options:NSStringDrawingOptions=[.usesLineFragmentOrigin,.usesFontLeading,.truncatesLastVisibleLine]
+   (text as NSString).draw(with:rect,options:options,attributes:attrs,context:nil)
   }
   return img.cgImage.map{CIImage(cgImage:$0)}
  }

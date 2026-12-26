@@ -176,7 +176,7 @@ enum FrameScan {
                 if textOK {textFrames+=1}
                 let map=attention.results?.first as? VNSaliencyImageObservation
                 let region=map?.salientObjects?.max(by:{$0.confidence<$1.confidence})?.boundingBox
-                let rects=words.results as? [VNTextObservation] ?? []
+                let rects=words.results ?? []
                 let title=rects.max(by:{$0.boundingBox.width<$1.boundingBox.width})?.boundingBox
                 let ty=title.map {Double($0.midY)}
                 if ty != nil {captions+=1}
