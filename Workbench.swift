@@ -178,7 +178,8 @@ struct ReviewSheet:View {
    if let s=studio.score,s.media.indices.contains(source) {
     let f=s.media[source]
     let piece=Piece(source:source,start:a*f.length,end:b*f.length)
-    let skipped=s.review.omitted.filter{$0.piece.source==source}
+    let review=s.reviewed
+    let skipped=review.omitted.filter{$0.piece.source==source}
     HStack{
      Menu {
       ForEach(s.media.indices,id:\.self){i in Button("Klip \(i+1) · \(timecode(s.media[i].length))"){source=i;a=0;b=1;endFrame=false;count=24}}
@@ -187,16 +188,16 @@ struct ReviewSheet:View {
      Button("\(f.count) kare"){report=true}.buttonStyle(.glass)
     }
     VStack(alignment:.leading,spacing:12){
-     SourcePoster(url:f.url,seconds:endFrame ? max(piece.start,piece.end-0.025):piece.start,fit:true).frame(height:172)
-     RangesBar(length:f.length,kept:s.review.accepted.filter{$0.source==source},skipped:skipped,selected:piece.start...piece.end,position:endFrame ? piece.end:piece.start)
+     SourcePoster(url:f.url,seconds:f.origin+(endFrame ? max(piece.start,piece.end-0.025):piece.start),fit:true).frame(height:172)
+     RangesBar(length:f.length,kept:review.accepted.filter{$0.source==source},skipped:skipped,selected:piece.start...piece.end,position:endFrame ? piece.end:piece.start)
      HStack{Label("Uygun",systemImage:"circle.fill").foregroundStyle(.mint);Label("Elenen",systemImage:"circle.fill").foregroundStyle(rose);Spacer();Text(timecode(piece.length)).monospacedDigit().foregroundStyle(ice)}.font(.caption)
      HStack{Text("Giriş");Slider(value:Binding(get:{a},set:{a=min($0,b);endFrame=false}));Text(timecode(piece.start))}
      HStack{Text("Çıkış");Slider(value:Binding(get:{b},set:{b=max(a,$0);endFrame=true}));Text(timecode(piece.end))}
      HStack{
       Button{dismiss();studio.changeRegion(piece,keep:true)}label:{Label("Tut",systemImage:"lock.fill")}.buttonStyle(.glassProminent)
       Button{dismiss();studio.changeRegion(piece)}label:{Label("Dışla",systemImage:"minus.circle")}
-      Button("Tümü"){a=0;b=1;endFrame=false}
-     }.buttonStyle(.glass).disabled(piece.length<0.12)
+      }.buttonStyle(.glass).disabled(piece.length<0.12)
+     Button("Klibin tümünü seç"){a=0;b=1;endFrame=false}
     }.font(.caption.monospacedDigit()).panelGlass()
     if !s.blocked.isEmpty {Button("Tüm elle dışlamaları kaldır"){replaceDialog=true}.font(.subheadline)}
     Text("Kurgudaki sahneler").font(.headline)
@@ -299,7 +300,7 @@ struct TrimSheet:View {
    if let score=studio.score,let shot=studio.current {
     let clipped=shot.portion(a,b,fx:score.fx)
     let t=clipped.map{endFrame ? max($0.start,$0.start+$0.length-0.02):$0.start} ?? shot.start
-    SourcePoster(url:score.media[shot.source].url,seconds:t,fit:true).frame(height:235)
+    SourcePoster(url:score.media[shot.source].url,seconds:score.media[shot.source].origin+t,fit:true).frame(height:235)
     VStack(alignment:.leading,spacing:10){
      Text("Klip \(studio.selected+1) · \(timecode(shot.duration*(b-a)))").font(.headline.monospacedDigit())
      HStack{Text("Giriş");Slider(value:Binding(get:{a},set:{a=min($0,b);endFrame=false}));Text(timecode(a*shot.duration))}
@@ -416,5 +417,39 @@ struct CaptionEditor:View {
    try CaptionText.srt(s.titlesOnTimeline).write(to:url,atomically:true,encoding:.utf8)
    file=url;error=""
   }catch{self.error=error.localizedDescription}
+ }
+}
+
+struct ShotStrip:View {
+ let item:Shot
+ let source:Footage
+ let effects:Set<Int>
+ let progress:Double?
+ var body:some View{
+  Canvas{ctx,size in
+   let w=size.width
+   let count=max(1,min(210,Int(w/2.2)))
+   let step=w/CGFloat(count)
+   let parts=item.curve(effects)
+   for i in 0..<count{
+    var fraction=(Double(i)+0.5)/Double(count),whereAt=0.0
+    for part in parts {
+     if fraction<=0 {break}
+     whereAt+=min(1,fraction/max(0.00001,part.output))*part.image
+     fraction-=part.output
+    }
+    let level=source.point(item.start+item.length*whereAt).volume
+    let h=max(1,min(11,level*11))
+    let bar=CGRect(x:CGFloat(i)*step,y:10-h*0.5,width:max(1,step*0.68),height:h)
+    ctx.fill(Path(bar),with:.color(item.muted ? .gray.opacity(0.35):ice.opacity(0.86)))
+   }
+   for cue in item.captions {
+    ctx.fill(Path(CGRect(x:w*cue.start,y:0,width:max(1,w*(cue.end-cue.start)),height:2.8)),with:.color(.yellow))
+   }
+   if let progress {
+    let x=min(w-1,max(0,w*progress))
+    ctx.fill(Path(CGRect(x:x,y:0,width:1.5,height:size.height)),with:.color(.white))
+   }
+  }.accessibilityHidden(true)
  }
 }

@@ -311,10 +311,15 @@ struct Prism:View{
    }
   }
  }
+ func cursor(_ score:Score,_ index:Int)->Double? {
+  guard index==s.selected else{return nil}
+  let offset=score.shots.prefix(index).reduce(0.0){$0+$1.duration}
+  return (s.position-offset)/max(0.001,score.shots[index].duration)
+ }
  func timeline(_ score:Score)->some View{
   ScrollViewReader{reader in
    ScrollView(.horizontal,showsIndicators:false){
-    HStack(spacing:3){
+    LazyHStack(spacing:3){
      ForEach(score.shots.indices,id:\.self){i in
       let shot=score.shots[i]
       Button{s.select(i)}label:{
@@ -322,9 +327,10 @@ struct Prism:View{
         ZStack(alignment:.bottomLeading){
          if let image=shot.image{Image(uiImage:image).resizable().scaledToFill().frame(width:CGFloat(max(54.0,shot.duration*30.0)),height:39).clipped()}
          Text(String(format:" %.1fs ",shot.duration)).font(.caption2.monospacedDigit()).background(.black.opacity(0.55),in:Capsule()).padding(3)
-        }.clipShape(RoundedRectangle(cornerRadius:8)).overlay(RoundedRectangle(cornerRadius:8).stroke(i==s.selected ? rose:.clear,lineWidth:2))
-        Capsule().fill(shot.title.isEmpty ? .white.opacity(0.1):.yellow).frame(height:5)
-        Capsule().fill(score.music == nil ? .white.opacity(0.1):ice).frame(height:5)
+        }.frame(width:CGFloat(max(54.0,shot.duration*30.0)),height:39).background(.black.opacity(0.4))
+          .overlay(alignment:.topTrailing){if shot.pinned{Image(systemName:"lock.fill").font(.caption2).foregroundStyle(ice).padding(3).background(.black.opacity(0.62),in:Circle())}}
+          .clipShape(RoundedRectangle(cornerRadius:8)).overlay(RoundedRectangle(cornerRadius:8).stroke(i==s.selected ? rose:.clear,lineWidth:2))
+        ShotStrip(item:shot,source:score.media[shot.source],effects:score.fx,progress:cursor(score,i)).frame(height:16)
        }.frame(width:CGFloat(max(54.0,shot.duration*30.0))).padding(1)
       }.id(i)
      }

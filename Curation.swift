@@ -222,3 +222,38 @@ enum SceneFilter {
         return report
     }
 }
+
+// A user's manual choice wins even when it lies inside an automatic rejection.
+// Leave the original report intact for the next rebuild or unlock.
+extension Score {
+    var reviewed:SceneReview {
+        var result=review
+        for item in shots where item.pinned {
+            let p=item.region
+            var left=[Omitted]()
+            for o in result.omitted {
+                if o.piece.intersects(p) {
+                    let restored=Piece(source:p.source,start:max(o.piece.start,p.start),end:min(o.piece.end,p.end))
+                    result.accepted.append(restored)
+                    left.append(contentsOf:o.piece.minus(p).map{Omitted(piece:$0,cause:o.cause)})
+                }else{left.append(o)}
+            }
+            result.omitted=left
+        }
+        return result
+    }
+    // Apply current locks to another cut without rebuilding unrelated manual changes.
+    func carryingLocks(from active:Score)->Score {
+        var next=self
+        let pins=active.shots.enumerated().filter{$0.element.pinned}
+        let ids=Set(pins.map{$0.element.id})
+        next.shots.removeAll{shot in
+            ids.contains(shot.id) || pins.contains(where:{$0.element.region.intersects(shot.region)})
+        }
+        for i in next.shots.indices {next.shots[i].pinned=false}
+        for entry in pins {
+            next.shots.insert(entry.element,at:min(next.shots.count,entry.offset))
+        }
+        return next
+    }
+}

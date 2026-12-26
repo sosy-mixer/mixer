@@ -322,7 +322,8 @@ struct Revision {
  }
  func choose(_ i:Int) {
   guard variants.indices.contains(i) else{return}
-  let alt=variants[i]
+  guard let active=score,active.variant != i else{return}
+  let alt=variants[i].carryingLocks(from:active)
   start("Önizleme hazırlanıyor"){
    let worker=Task.detached(priority:.userInitiated){try DirectorCut.thumbnails(alt)}
    let ready=try await withTaskCancellationHandler(operation:{try await worker.value},onCancel:{worker.cancel()})

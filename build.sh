@@ -9,7 +9,7 @@ python3 - <<'PY'
 import plistlib,struct,zlib,math
 app="Payload/AnimeFlow.app"
 def info(name,path):
- d=dict(CFBundleIdentifier="com.sosymixer.animeflow"+("" if name=="AnimeFlow" else ".pulse"),CFBundleName=name,CFBundleDisplayName=name,CFBundleExecutable=name,CFBundlePackageType="APPL" if name=="AnimeFlow" else "XPC!",CFBundleVersion="30",CFBundleShortVersionString="3.0",MinimumOSVersion="26.0",UIDeviceFamily=[1],CFBundleSupportedPlatforms=["iPhoneOS"],CFBundleInfoDictionaryVersion="6.0")
+ d=dict(CFBundleIdentifier="com.sosymixer.animeflow"+("" if name=="AnimeFlow" else ".pulse"),CFBundleName=name,CFBundleDisplayName=name,CFBundleExecutable=name,CFBundlePackageType="APPL" if name=="AnimeFlow" else "XPC!",CFBundleVersion="31",CFBundleShortVersionString="3.0",MinimumOSVersion="26.0",UIDeviceFamily=[1],CFBundleSupportedPlatforms=["iPhoneOS"],CFBundleInfoDictionaryVersion="6.0")
  if name=="AnimeFlow":
   d.update(UILaunchScreen={},CFBundleIconFiles=["Icon60"],CFBundleIcons={"CFBundlePrimaryIcon":{"CFBundleIconFiles":["Icon60"]}},NSSpeechRecognitionUsageDescription="Videodaki konuşmaları cihazda zamanlı altyazıya dönüştür.",NSSupportsLiveActivities=True,CADisableMinimumFrameDurationOnPhone=True,ITSAppUsesNonExemptEncryption=False,UIFileSharingEnabled=True,LSSupportsOpeningDocumentsInPlace=True,UISupportedInterfaceOrientations=["UIInterfaceOrientationPortrait","UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"])
  else:d["NSExtension"]={"NSExtensionPointIdentifier":"com.apple.widgetkit-extension"}

@@ -33,7 +33,7 @@ struct MotionStrip:View {
 enum AnalysisFile {
  static func csv(_ a:Footage)throws->URL {
   let dest=FileManager.default.temporaryDirectory.appendingPathComponent("AnimeFlow-"+UUID().uuidString+".csv")
-  let header="frame,pts_seconds,luma,contrast,saturation,warmth,motion,sharpness,highlights,camera_x,camera_y,zoom,cut_candidate,cut,flash,subject_x,subject_y,text_y,saliency_ok,text_detector_ok\n"
+  let header="frame,pts_seconds,luma,contrast,saturation,warmth,motion,sharpness,highlights,camera_x,camera_y,zoom,cut_candidate,cut,flash,subject_x,subject_y,text_y,saliency_ok,text_detector_ok,audio_level,visual_quality,activity\n"
   try Data(header.utf8).write(to:dest,options:.atomic)
   let handle=try FileHandle(forWritingTo:dest)
   defer{try? handle.close()}
@@ -44,7 +44,7 @@ enum AnalysisFile {
    let vals:[Double]=[a.origin+f.t,m.luma,m.contrast,m.saturation,m.warmth,m.energy,m.sharpness,m.highlights,m.dx,m.dy,m.zoom]
    let numbers=vals.map{String($0)}.joined(separator:",")
    let y=f.textY.map{String($0)} ?? ""
-   text+="\(i+1),\(numbers),\(m.cut),\(f.cut ? 1:0),\(m.flash),\(f.x),\(f.y),\(y),\(f.saliencyOK),\(f.textOK)\n"
+   text+="\(i+1),\(numbers),\(m.cut),\(f.cut ? 1:0),\(m.flash),\(f.x),\(f.y),\(y),\(f.saliencyOK),\(f.textOK),\(f.volume),\(f.quality),\(f.activity)\n"
    if i%512==511 {try Task.checkCancellation();try handle.write(contentsOf:Data(text.utf8));text=""}
   }
   if !text.isEmpty{try handle.write(contentsOf:Data(text.utf8))}
@@ -137,6 +137,19 @@ struct AnalysisReport:View {
     HStack{Text("Yaklaşma");Spacer();Text(String(format:"%+.1f%%",f.m.zoom*100))}
      .font(.caption.monospacedDigit())
    }
+  }
+  let slot=sourceIndex-(studio.model==nil ? 0:1)
+  if let score=studio.score,slot>=0 {
+   VStack(alignment:.leading,spacing:10){
+    if let chosen=score.shots.first(where:{$0.source==slot && $0.start<=f.t && f.t<$0.region.end}){
+     Label(chosen.explanation,systemImage:chosen.pinned ? "lock.fill":"checkmark.circle.fill").foregroundStyle(.mint)
+    }else if let reason=score.review.reason(slot,f.t){
+     Label(reason.rawValue,systemImage:"minus.circle.fill").foregroundStyle(rose)
+    }else {Label("Uygun yedek sahne",systemImage:"film").foregroundStyle(ice)}
+    metric("Ses seviyesi",f.volume)
+    metric("Görüntü kalitesi",f.quality)
+    metric("Seçim puanı",f.importance(score.rules,studio.matching))
+   }.font(.subheadline.bold()).panelGlass()
   }
   VStack(spacing:12){
    stat("Kesimler",a.cuts.count)

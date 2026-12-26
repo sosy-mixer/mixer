@@ -1,4 +1,4 @@
-# AnimeFlow
+# AnimeFlow 3.0
 
 iOS 26 ve üzeri için dikey video editörü. Uygulamanın arayüzü Türkçe. Analiz ve kurgu için videolar iPhone üzerinde işlenir.
 
@@ -11,11 +11,18 @@ iOS 26 ve üzeri için dikey video editörü. Uygulamanın arayüzü Türkçe. A
 5. **Klip** bölümünde sırala, kırp, çoğalt ve kadrajı kaydır. **Efekt** ile görünümü, **Ses** ile iki ses kanalını değiştir. Üstteki ok önceki kurguyu geri getirir.
 6. Paylaş düğmesiyle 9:16 MP4 oluştur. İlk denemede 1080 × 1920 ve 30 FPS önerilir. 2160 × 3840 veya 60 FPS dışa aktarma cihazın kodlayıcısına bağlıdır. Düşük kare hızlı görüntüden yeni hareket üretilmez. Tamamlanmış dosyalar **Dışa aktarılanlar** bölümünde tutulur.
 
-Kurguyu yeniden üreten işlemler elle yapılan düzenlemeleri değiştirebilir. Uygulamayı kapatmadan önce sonucu dışa aktar. Açık proje ve geri alma geçmişi bellektedir.
+## Sahne seçimi ve projeler
+
+- Klipleri seçmeden önce **Dengeli**, **Aksiyon** veya **Hikâye** önceliğini ayarla. Kısa tepkileri, sesi ve kaynak sırasını koruma seçenekleri vardır. Görüntüdeki hareket, yazı yoğunluğu, ışık, netlik ve ses ipuçlarıyla seçim yapılır. Bunlar hikâyenin anlamını kesin olarak belirleyemez.
+- **Kurgu → kare sayısı** üzerinden elenen bölümlerin gerekçesini incele. Giriş ve çıkış noktalarını ayarlayıp **Tut** veya **Dışla** düğmesine bas. Yeterli uygun bölüm yoksa hedef süreyi doldurmak için klip tekrarlanmaz. Tüm bölümler elendiyse elle bir aralık seçebilirsin.
+- **Klip → Kilitle** yeniden seçim sırasında bölümü korur. Diğer sahneler değişebilir. **Değiştir** aynı süreye uyan kullanılmamış bir plan arar. **Böl** ve **Kırp** hız eğrisini ve zamanlı altyazıları kesim noktasına uyarlar.
+- **Kadraj** içinde takip, merkez ve bulanık arka plana sığdırma bulunur. Geçişi, döngüyü ve klip başına efekt yoğunluğunu ayarla. **Renk** ile pozlama, doygunluk, sıcaklık, netlik ve vinyeti değiştir.
+- **Ses → Başlangıç** ile müziği dinleyip güçlü vuruşa atlayabilirsin. **Altyazı → SRT** ile altyazı al, metni ve görünümü düzenle veya altyazıyı paylaş. SRT ve WebVTT zamanları çıkış zaman çizelgesine göredir.
+- Projeler ve kullanılan medya kopyaları otomatik olarak bu cihazda saklanır. **Projelerim** ile açabilir, adını değiştirebilir veya ayrı bir kopyasını kaydedebilirsin. Geri alma geçmişi açık oturumla sınırlıdır. Uygulamayı silmeden önce saklamak istediğin çıktıları Dosyalar’a aktar.
 
 ## Kare raporu
 
-Üstteki dalga simgesinden dosyayı seç. Tek tek ileri veya geri git, kaynak zamanını ve ölçümleri incele. **CSV raporu oluştur** her sunum karesi için bir satır üretir. CSV'de kare numaraları 1'den başlar. `pts_seconds` özgün zaman damgasıdır. Ekrandaki süre ise görüntü kanalının başlangıcına göredir.
+Proje menüsünde **Kare analizi** ile dosyayı seç. Tek tek ileri veya geri git, kaynak zamanını ve ölçümleri incele. **CSV raporu oluştur** her sunum karesi için bir satır üretir. CSV'de kare numaraları 1'den başlar. `pts_seconds` özgün zaman damgasıdır. Ekrandaki süre ise görüntü kanalının başlangıcına göredir.
 
 - İlk geçişte AVAssetReader gösterilecek örnekleri sayar. Yalnızca kod çözmek için işaretlenmiş örnekler dışarıda kalır. İkinci geçişte her kare görüntü olarak çözülür. Eşit görünen kareler, kısa flaşlar ve değişken kare hızı korunur. Eksik okuma tamamlanmış sayılmaz.
 - Zamanlamada FPS çarpımı kullanılmaz. Her karenin gerçek sunum zamanı okunur. Piksel ölçümleri için yönü düzeltilen görüntünün uzun kenarı 192 piksele ölçeklenir. Bu ölçekleme çıktı videosunun çözünürlüğünü belirlemez.

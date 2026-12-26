@@ -69,6 +69,20 @@ extension CheckTiming {
         var pinned=pick.shots[0];pinned.pinned=true;pinned.title="keep";base.shots=[pinned]
         let changes=try DirectorCut.options(base,seconds:8,look:7,reference:nil,match:nil)
         precondition(changes.allSatisfy{$0.shots.filter{$0.id==pinned.id && $0.pinned && $0.title=="keep"}.count==1})
+        var original=pick
+        original.shots[0]=pinned
+        let lock=changes[1].carryingLocks(from:original)
+        precondition(lock.shots.first?.id==pinned.id && lock.shots.filter{$0.pinned}.count==1)
+        precondition(lock.shots.dropFirst().allSatisfy{!$0.region.intersects(pinned.region)})
+        original.shots[0].pinned=false
+        precondition(!lock.carryingLocks(from:original).shots.contains{$0.pinned})
+        var again=variants[0]
+        var chosen=Shot(source:0,start:1,length:1)
+        chosen.pinned=true;again.shots.append(chosen)
+        let visible=again.reviewed
+        precondition(visible.reason(0,1.1)==nil && visible.reason(0,2.1) == .empty)
+        precondition(abs(visible.usable-again.review.usable-1)<0.001)
+        print("PASS manual override reporting, cross-variant lock, unlock and overlap rejection")
         let profile=AudioPulse.profile((0..<180).map{i in (Double(i)*0.015,i==44 ? 0.88:0.002)},rms:[(0.1,0.03),(0.15,0.5)])
         precondition(profile.accents.count==1)
         var cache=0
