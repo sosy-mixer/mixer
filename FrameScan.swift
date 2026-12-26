@@ -1,0 +1,224 @@
+import Foundation
+import CoreImage
+import CoreMedia
+import CoreVideo
+import CoreGraphics
+import AVFoundation
+import Vision
+
+struct ScanPulse: Sendable {
+    var title = ""
+    var current = 0
+    var expected = 0
+    var cuts = 0
+    var flashes = 0
+    var beats = 0
+    var fraction: Double { expected > 0 ? Double(current)/Double(expected) : 0 }
+}
+
+struct SamplePoint {
+    let t: Double
+    let m: AFMetrics
+    var x: Double
+    var y: Double
+    let boxHeight: Double
+    let textY: Double?
+    let saliencyOK: Bool
+    let textOK: Bool
+    var value: Double {
+        let light = min(m.luma,1-m.luma)*2
+        let edges = min(1,m.sharpness*9)
+        return light*0.23 + edges*0.24 + min(1,m.contrast*4)*0.22 + m.energy*0.31
+    }
+}
+
+struct Footage {
+    let url: URL
+    let origin: Double
+    let length: Double
+    let expected: Int
+    let points: [SamplePoint]
+    let beats: [Double]
+    let cuts: [Double]
+    let visionFrames: Int
+    let textFrames: Int
+    let detectedText: Int
+    let flashes: Int
+    let zooms: Int
+    let shakes: Int
+    let blur: Int
+    let glow: Int
+    let beatMatches: Int
+    let contrast: Double
+    let color: Double
+    let warmth: Double
+    let energy: Double
+    var pace: Double { length/Double(cuts.count+1) }
+    var count: Int { points.count }
+    func point(_ t: Double) -> SamplePoint {
+        var lo=0,hi=points.count
+        while lo < hi {
+            let mid=(lo+hi)/2
+            if points[mid].t <= t {lo=mid+1} else {hi=mid}
+        }
+        return points[max(0,lo-1)]
+    }
+}
+
+func orientedFrame(_ image: CIImage, _ t: CGAffineTransform) -> CIImage {
+    // The video track matrix uses a top-left origin. Core Image uses the bottom left.
+    let matrix = CGAffineTransform(a:t.a,b: -t.b,c: -t.c,d:t.d,tx:0,ty:0)
+    let r=image.transformed(by:matrix)
+    return r.transformed(by:CGAffineTransform(translationX: -r.extent.minX,y: -r.extent.minY))
+}
+
+enum FrameScan {
+    typealias Signal = (ScanPulse) -> Void
+
+    static func count(_ asset: AVAsset, _ track: AVAssetTrack) throws -> Int {
+        let reader=try AVAssetReader(asset:asset)
+        let out=AVAssetReaderTrackOutput(track:track,outputSettings:nil)
+        out.alwaysCopiesSampleData=false
+        guard reader.canAdd(out) else {throw Issue("Video kareleri sayılamadı.")}
+        reader.add(out)
+        guard reader.startReading() else {throw reader.error ?? Issue("Video açılamadı.")}
+        defer {if reader.status == .reading {reader.cancelReading()}}
+        var n=0
+        while let packet=out.copyNextSampleBuffer() {
+            try Task.checkCancellation()
+            n += Int(af_visible_samples(packet))
+        }
+        guard reader.status == .completed, n > 0 else {throw reader.error ?? Issue("Kare sayımı yarıda kaldı.")}
+        return n
+    }
+
+    static func analyze(_ url:URL, label:String, progress:Signal) throws -> Footage {
+        let asset=AVURLAsset(url:url,options:[AVURLAssetPreferPreciseDurationAndTimingKey:true])
+        guard let track=asset.tracks(withMediaType:.video).first else {throw Issue("Video kanalı bulunamadı.")}
+        let start=track.timeRange.start.seconds, duration=track.timeRange.duration.seconds
+        guard start.isFinite,duration.isFinite,duration>=0.18 else {throw Issue("En az 0,18 saniyelik geçerli bir video seç.")}
+        progress(ScanPulse(title:label+" · Kareler sayılıyor"))
+        let expected=try count(asset,track)
+        try Task.checkCancellation()
+        var pulse=ScanPulse(title:label,current:0,expected:expected)
+        progress(pulse)
+        let transform=track.preferredTransform
+        let natural=CGRect(origin:.zero,size:track.naturalSize).applying(transform).standardized.size
+        guard natural.width>0,natural.height>0 else {throw Issue("Geçersiz video boyutu.")}
+        let scale=192/max(natural.width,natural.height)
+        let w=max(24,min(192,Int((natural.width*scale).rounded())))
+        let h=max(24,min(192,Int((natural.height*scale).rounded())))
+        let reader=try AVAssetReader(asset:asset)
+        let settings:[String:Any]=[kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA]
+        let out=AVAssetReaderTrackOutput(track:track,outputSettings:settings)
+        out.alwaysCopiesSampleData=false
+        guard reader.canAdd(out) else {throw Issue("Video kodlaması desteklenmiyor.")}
+        reader.add(out)
+        guard reader.startReading() else {throw reader.error ?? Issue("Kod çözücü başlatılamadı.")}
+        defer {if reader.status == .reading {reader.cancelReading()}}
+        let ci=CIContext(options:[.cacheIntermediates:false])
+        let space=CGColorSpaceCreateDeviceRGB()
+        var pixels=[UInt8](repeating:0,count:w*h*4)
+        var gray=[UInt8](repeating:0,count:w*h), prev=gray
+        var points=[SamplePoint](), cuts=[Double]()
+        points.reserveCapacity(min(100_000,expected))
+        var visionFrames=0, textFrames=0, captions=0, zooms=0, shakes=0, blur=0, glow=0
+        var contrast=0.0,color=0.0,warmth=0.0,energy=0.0
+        var lastUpdate=ProcessInfo.processInfo.systemUptime
+        var prevShake=0.0
+        while let packet=out.copyNextSampleBuffer() {
+            try Task.checkCancellation()
+            let shown=Int(af_visible_samples(packet))
+            if shown==0 {continue}
+            try autoreleasepool {
+                guard shown==1,let buffer=CMSampleBufferGetImageBuffer(packet) else {
+                    throw Issue("Görüntü verisi eksik. Analiz durduruldu.")
+                }
+                let pts=CMSampleBufferGetPresentationTimeStamp(packet).seconds-start
+                guard pts.isFinite,pts >= (points.last?.t ?? -1)-0.0001 else {
+                    throw Issue("Karelerin zaman sırası okunamadı.")
+                }
+                let time=max(0,pts), prevPoint=points.last
+                let input=orientedFrame(CIImage(cvPixelBuffer:buffer),transform)
+                let sx=CGFloat(w)/input.extent.width,sy=CGFloat(h)/input.extent.height
+                let preview=input.transformed(by:CGAffineTransform(scaleX:sx,y:sy))
+                let bounds=CGRect(x:0,y:0,width:CGFloat(w),height:CGFloat(h))
+                pixels.withUnsafeMutableBytes { bytes in
+                    ci.render(preview,toBitmap:bytes.baseAddress!,rowBytes:w*4,bounds:bounds,format:.BGRA8,colorSpace:space)
+                }
+                let met:AFMetrics=pixels.withUnsafeBufferPointer { pix in
+                    gray.withUnsafeMutableBufferPointer { dst in
+                        prev.withUnsafeBufferPointer { old in
+                            af_measure(pix.baseAddress,Int32(w),Int32(h),Int32(w*4),dst.baseAddress,
+                                       prevPoint==nil ? nil:old.baseAddress,prevPoint?.m.luma ?? 0)
+                        }
+                    }
+                }
+                swap(&prev,&gray)
+                // Geometry uses every decoded image, including identical and adjacent frames.
+                let attention=VNGenerateAttentionBasedSaliencyImageRequest()
+                let words=VNDetectTextRectanglesRequest()
+                words.reportCharacterBoxes=false
+                let handler=VNImageRequestHandler(ciImage:preview,options:[:])
+                var visionOK=false, textOK=false
+                do {try handler.perform([attention,words]);visionOK=true;textOK=true}
+                catch {
+                    // Older devices may not support both requests together.
+                    do {try handler.perform([attention]);visionOK=true} catch {}
+                    do {try handler.perform([words]);textOK=true} catch {}
+                }
+                if visionOK {visionFrames+=1}
+                if textOK {textFrames+=1}
+                let map=attention.results?.first as? VNSaliencyImageObservation
+                let region=map?.salientObjects?.max(by:{$0.confidence<$1.confidence})?.boundingBox
+                let rects=words.results as? [VNTextObservation] ?? []
+                let title=rects.max(by:{$0.boundingBox.width<$1.boundingBox.width})?.boundingBox
+                let ty=title.map {Double($0.midY)}
+                if ty != nil {captions+=1}
+                var cx=region.map{Double($0.midX)} ?? met.attentionX
+                var cy=region.map{Double($0.midY)} ?? met.attentionY
+                let box=region.map{Double($0.height)} ?? 0
+                let hard=met.cut != 0 && prevPoint?.m.flash != 1
+                if hard && time-(cuts.last ?? 0)>0.105 && duration-time>0.08 {cuts.append(time)}
+                if met.flash != 0 {pulse.flashes+=1}
+                if let last=prevPoint,!hard {
+                    let dt=max(0,time-last.t)
+                    let blend=min(1,max(0.08,1-exp(-dt*10)))
+                    cx=last.x+(cx-last.x)*blend
+                    cy=last.y+(cy-last.y)*blend
+                    if abs(met.zoom)>0.035 || (box>0 && last.boxHeight>0 && abs(box-last.boxHeight)>0.065) {zooms+=1}
+                    if last.m.dx*met.dx < -0.00022 || last.m.dy*met.dy < -0.00022 {
+                        if time-prevShake>0.09 {shakes+=1;prevShake=time}
+                    }
+                    if met.sharpness<last.m.sharpness*0.68 && met.energy>0.22 {blur+=1}
+                }
+                if met.highlights>0.07 && met.highlights<0.65 && met.sharpness<0.09 {glow+=1}
+                contrast+=met.contrast;color+=met.saturation;warmth+=met.warmth;energy+=met.energy
+                let point=SamplePoint(t:time,m:met,x:cx,y:cy,boxHeight:box,textY:ty,saliencyOK:visionOK,textOK:textOK)
+                points.append(point)
+            }
+            let now=ProcessInfo.processInfo.systemUptime
+            if now-lastUpdate>=0.085 || points.count==expected {
+                pulse.current=points.count;pulse.cuts=cuts.count;progress(pulse);lastUpdate=now
+            }
+        }
+        guard reader.status == .completed else {throw reader.error ?? Issue("Video çözümlemesi yarıda kaldı.")}
+        guard !points.isEmpty,points.count==expected else {
+            throw Issue("Beklenen \(expected) kareden \(points.count) tanesi işlendi. Eksik kurguyu kaydetmedim.")
+        }
+        try Task.checkCancellation()
+        pulse.title=label+" · Ses analizi";progress(pulse)
+        let beats=try AudioPulse.detect(url,origin:start)
+        var near=0,j=0
+        for t in cuts {
+            while j<beats.count && beats[j]<t-0.08 {j+=1}
+            if j<beats.count && abs(beats[j]-t)<=0.08 {near+=1}
+        }
+        pulse.beats=beats.count;progress(pulse)
+        let n=Double(points.count)
+        return Footage(url:url,origin:start,length:duration,expected:expected,points:points,beats:beats,cuts:cuts,
+                       visionFrames:visionFrames,textFrames:textFrames,detectedText:captions,flashes:pulse.flashes,
+                       zooms:zooms,shakes:shakes,blur:blur,glow:glow,beatMatches:near,
+                       contrast:contrast/n,color:color/n,warmth:warmth/n,energy:energy/n)
+    }
+}

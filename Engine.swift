@@ -1,155 +1,96 @@
 import Foundation
 import UIKit
-import AVFAudio
 import AVFoundation
 import CoreImage
-import Vision
+import CoreVideo
 
 struct Issue:LocalizedError {
- let text:String
- init(_ text:String){self.text=text}
- var errorDescription:String?{text}
+    let text:String
+    init(_ text:String){self.text=text}
+    var errorDescription:String?{text}
 }
-func mediaTime(_ seconds:Double)->CMTime{CMTime(seconds:seconds,preferredTimescale:600)}
-let looks=["Rage","AMV","Phonk","Emotional","Manga","Cinematic","Dark Aura"]
-let effects=["Speed Ramp","Motion Blur","Beat Shake","RGB Split","Flash","Glow","Velocity","Manga Panel","3D Zoom","Impact","Glitch","VHS","Mask"]
-let defaultsFX:[[Int]]=[[0,2,9],[1,5,8],[2,3,6,10],[5],[7,9,12],[1,8],[3,5,11]]
-struct Shot:Identifiable {
- var id=UUID()
- var start:Double
- var length:Double
- var rate=1.0
- var focus=0.5
- var pan=0.5
- var title=""
- var image:UIImage?
- var duration:Double{length/rate}
+func mediaTime(_ seconds:Double)->CMTime {CMTime(seconds:seconds,preferredTimescale:60000)}
+
+struct Render {
+    let comp:AVMutableComposition
+    let video:AVMutableVideoComposition
+    let audio:AVMutableAudioMix
 }
-struct Score {
- var video:URL
- var music:URL?
- var shots:[Shot]
- var look=1
- var fx=Set(defaultsFX[1])
- var strength=0.65
- var original:Float=1
- var backing:Float=0.8
- var beats=[Double]()
- var total:Double{shots.reduce(0){$0+$1.duration}}
-}
-struct Frame {
- var second:Double
- var thumb:UIImage
- var power:Double
- var center:Double
- var print:VNFeaturePrintObservation?
-}
-enum Scout {
- static func focus(_ cg:CGImage)->Double {
-  let r=VNGenerateAttentionBasedSaliencyImageRequest()
-  try? VNImageRequestHandler(cgImage:cg,options:[:]).perform([r])
-  if let obs=r.results?.first as? VNSaliencyImageObservation,let box=obs.salientObjects?.first?.boundingBox{return Double(box.midX)}
-  return 0.5
- }
- static func scan(_ url:URL,progress:@escaping(Double)->Void)throws->([Frame],Double){
-  let asset=AVURLAsset(url:url)
-  let length=asset.duration.seconds
-  guard length.isFinite,length>=0.5,!asset.tracks(withMediaType:.video).isEmpty else{throw Issue("Video okunamadı. En az yarım saniyelik bir video seç.")}
-  let gen=AVAssetImageGenerator(asset:asset)
-  gen.maximumSize=CGSize(width:320,height:320);gen.appliesPreferredTrackTransform=true
-  gen.requestedTimeToleranceAfter=mediaTime(0.18);gen.requestedTimeToleranceBefore=mediaTime(0.18)
-  var frames=[Frame](),prev=[UInt8]()
-  let n=min(180,max(1,Int(min(length/0.85,180))))
-  for i in 0..<n{
-   try Task.checkCancellation()
-   progress(Double(i+1)/Double(n))
-   autoreleasepool {
-    let t=Double(i)*length/Double(n)
-    guard let cg=try? gen.copyCGImage(at:mediaTime(t),actualTime:nil) else{return}
-    var pixels=[UInt8](repeating:0,count:32*18)
-    pixels.withUnsafeMutableBytes{p in
-     let ctx=CGContext(data:p.baseAddress,width:32,height:18,bitsPerComponent:8,bytesPerRow:32,space:CGColorSpaceCreateDeviceGray(),bitmapInfo:0)
-     ctx?.draw(cg,in:CGRect(x:0,y:0,width:32,height:18))
-    }
-    let delta=zip(pixels,prev).reduce(0){sum,pair in sum+abs(Int(pair.0)-Int(pair.1))}
-    let total:Int=pixels.reduce(0){$0+Int($1)}
-    let brightness:Double=Double(total)/576.0
-    prev=pixels
-    let feature=VNGenerateImageFeaturePrintRequest()
-    try? VNImageRequestHandler(cgImage:cg,options:[:]).perform([feature])
-    let power=Double(delta)/576.0+min(brightness,255-brightness)*0.15
-    frames.append(Frame(second:t,thumb:UIImage(cgImage:cg),power:power,center:focus(cg),print:feature.results?.first as? VNFeaturePrintObservation))
-   }
-  }
-  guard !frames.isEmpty else{throw Issue("Bu videodan kare alınamadı.")}
-  return (frames,length)
- }
- static func rhythm(_ url:URL)throws->[Double]{
-  let file=try AVAudioFile(forReading:url)
-  let fmt=file.processingFormat
-  let size=AVAudioFrameCount(fmt.sampleRate*0.025)
-  guard let buf=AVAudioPCMBuffer(pcmFormat:fmt,frameCapacity:size) else{return []}
-  var prev=0.0,flux=[Double]()
-  for _ in 0..<4800{
-   try file.read(into:buf,frameCount:size)
-   guard buf.frameLength>0,let p=buf.floatChannelData?[0] else{break}
-   var energy=0.0
-   for i in 0..<Int(buf.frameLength){energy+=Double(p[i]*p[i])}
-   energy=sqrt(energy/Double(buf.frameLength));flux.append(max(0,energy-prev));prev=energy
-  }
-  let avg=flux.reduce(0,+)/Double(max(1,flux.count))
-  var beats=[Double]()
-  if flux.count>2{
-   for i in 1..<(flux.count-1) where flux[i]>avg*1.7 && flux[i]>=flux[i-1] && flux[i]>flux[i+1]{
-    let t=Double(i)*Double(size)/fmt.sampleRate
-    if t-(beats.last ?? -1)>0.24 {beats.append(t)}
-   }
-  }
-  return beats
- }
- static func arrange(_ frames:[Frame],_ length:Double,_ style:Int,_ seconds:Double,_ variant:Int,_ beats:[Double],_ match:Double?)->[Shot]{
-  let ref=match.flatMap{time in frames.min{abs($0.second-time)<abs($1.second-time)}?.print}
-  func rank(_ f:Frame)->Double{
-   var distance:Float=0
-   if let ref,let feat=f.print{try? feat.computeDistance(&distance,to:ref)}
-   let value=style==3 || style==5 ? -abs(f.power-24):f.power
-   let variation=variant==0 ? 0:sin(Double(variant)*13.7+f.second*2.4)*36
-   return value+variation-Double(distance)*130
-  }
-  let ranked:[(Frame,Double)]=frames.map{frame in (frame,rank(frame))}
-  let sorted:[Frame]=ranked.sorted{a,b in a.1>b.1}.map{pair in pair.0}
-  var result=[Shot](),cursor=0.0
-  let goal=min(length,seconds)
-  let pace=[1.15,2.25,1.35,3.8,1.8,3.5,2.15][style]
-  for f in sorted{
-   if goal-cursor<0.18{break}
-   let aim=cursor+(result.isEmpty ? min(2.7,pace):pace)
-   let near=beats.min{abs($0-aim)<abs($1-aim)} ?? aim
-   let boundary=abs(near-aim)<0.42 ? near:aim
-   let duration=min(goal-cursor,boundary-cursor)
-   let start=max(0,min(f.second-0.25,length-duration))
-   if result.contains(where:{start<$0.start+$0.length && start+duration>$0.start}){continue}
-   let stop:Double=start+duration
-   let later:Frame?=frames.min{left,right in abs(left.second-stop) < abs(right.second-stop)}
-   result.append(Shot(start:start,length:duration,focus:f.center,pan:later?.center ?? f.center,image:f.thumb))
-   cursor+=duration
-  }
-  return result
- }
+
+struct Section {
+    let time:Double
+    let outputDuration:Double
+    let start:Double
+    let length:Double
 }
 struct Layer {
- let start:Double
- let end:Double
- let x:Double
- let y:Double
- let text:CIImage?
+    let start:Double
+    let end:Double
+    let transform:CGAffineTransform
+    let segments:[Section]
+    let shot:Shot
+    let text:CIImage?
+    func sample(_ t:Double,in media:Footage)->SamplePoint {
+        let piece=segments.first(where:{$0.time+$0.outputDuration>t}) ?? segments[segments.count-1]
+        let u=min(1,max(0,(t-piece.time)/max(0.0001,piece.outputDuration)))
+        return media.point(piece.start+u*piece.length)
+    }
 }
-struct Render {
- let comp:AVMutableComposition
- let video:AVMutableVideoComposition
- let audio:AVMutableAudioMix
+final class FlowInstruction:NSObject,AVVideoCompositionInstructionProtocol {
+    let timeRange:CMTimeRange
+    let enablePostProcessing=false
+    let containsTweening=true
+    let requiredSourceTrackIDs:[NSValue]?
+    let passthroughTrackID:CMPersistentTrackID=kCMPersistentTrackID_Invalid
+    let trackID:CMPersistentTrackID
+    let layer:Layer
+    let score:Score
+    let tail:CIImage?
+    init(_ range:CMTimeRange,_ id:CMPersistentTrackID,_ layer:Layer,_ score:Score,_ tail:CIImage?) {
+        timeRange=range;trackID=id;requiredSourceTrackIDs=[NSNumber(value:id)]
+        self.layer=layer;self.score=score;self.tail=tail
+        super.init()
+    }
 }
-enum Engine{
+
+final class FlowCompositor:NSObject, AVVideoCompositing {
+    private let context=CIContext(options:[.cacheIntermediates:false])
+    private let queue=DispatchQueue(label:"com.sosymixer.animeflow.frames",qos:.userInitiated)
+    private let lock=NSLock()
+    private var token=0
+    var sourcePixelBufferAttributes:[String: any Sendable]? {
+        [kCVPixelBufferPixelFormatTypeKey as String:[kCVPixelFormatType_32BGRA,
+          kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,kCVPixelFormatType_420YpCbCr8BiPlanarFullRange]]
+    }
+    var requiredPixelBufferAttributesForRenderContext:[String: any Sendable] {
+        [kCVPixelBufferPixelFormatTypeKey as String:kCVPixelFormatType_32BGRA]
+    }
+    func renderContextChanged(_ newRenderContext:AVVideoCompositionRenderContext) {}
+    private func generation()->Int {lock.lock();defer{lock.unlock()};return token}
+    func cancelAllPendingVideoCompositionRequests(){lock.lock();token+=1;lock.unlock()}
+    func startRequest(_ request:AVAsynchronousVideoCompositionRequest) {
+        let mine=generation()
+        queue.async {
+            autoreleasepool {
+                guard mine==self.generation() else {request.finishCancelledRequest();return}
+                guard let info=request.videoCompositionInstruction as? FlowInstruction,
+                      let src=request.sourceFrame(byTrackID:info.trackID),
+                      let dst=request.renderContext.newPixelBuffer() else {
+                    request.finish(with:Issue("Bir çıktı karesi oluşturulamadı."));return
+                }
+                let source=orientedFrame(CIImage(cvPixelBuffer:src),info.layer.transform)
+                let w=CGFloat(CVPixelBufferGetWidth(dst)),h=CGFloat(CVPixelBufferGetHeight(dst))
+                let t=request.compositionTime.seconds
+                let image=Engine.paint(source,t,info.layer,info.score,w,h,info.tail)
+                self.context.render(image,to:dst,bounds:CGRect(x:0,y:0,width:w,height:h),colorSpace:CGColorSpaceCreateDeviceRGB())
+                if mine != self.generation() {request.finishCancelledRequest()}
+                else {request.finish(withComposedVideoFrame:dst)}
+            }
+        }
+    }
+}
+
+enum Engine {
  static func caption(_ text:String,_ w:CGFloat)->CIImage?{
   if text.isEmpty{return nil}
   let fmt=UIGraphicsImageRendererFormat();fmt.scale=1
@@ -162,79 +103,134 @@ enum Engine{
   }
   return img.cgImage.map{CIImage(cgImage:$0)}
  }
- static func make(_ score:Score,width:Int)throws->Render{
-  let asset=AVURLAsset(url:score.video)
-  let comp=AVMutableComposition()
-  guard let source=asset.tracks(withMediaType:.video).first,let track=comp.addMutableTrack(withMediaType:.video,preferredTrackID:kCMPersistentTrackID_Invalid),!score.shots.isEmpty else{throw Issue("Klip seçilmedi.")}
-  track.preferredTransform=source.preferredTransform
-  let original=asset.tracks(withMediaType:.audio).first
-  let sound=comp.addMutableTrack(withMediaType:.audio,preferredTrackID:kCMPersistentTrackID_Invalid)
-  var layers=[Layer]()
-  let w=CGFloat(width),h=w*16/9
-  var at=CMTime.zero
-  for shot in score.shots {
-   let start=at.seconds
-   let curve:[Double]=score.fx.contains(0) ? [0.15,0.25,0.40,0.20] : score.fx.contains(6) ? [0.33,0.17,0.17,0.33]:[1]
-   for (i,fraction) in curve.enumerated(){
-    let piece=shot.length/Double(curve.count)
-    let first=mediaTime(shot.start+piece*Double(i))
-    let last=min(CMTimeRangeGetEnd(source.timeRange),mediaTime(shot.start+piece*Double(i+1)))
-    guard last > first else{throw Issue("Klip video süresini aşıyor.")}
-    let range=CMTimeRange(start:first,end:last)
-    let time=mediaTime(shot.duration*fraction)
-    let placed=CMTimeRange(start:at,duration:range.duration)
-    try track.insertTimeRange(range,of:source,at:at)
-    track.scaleTimeRange(placed,toDuration:time)
-    if let original,let sound,score.original>0{
-     do {try sound.insertTimeRange(range,of:original,at:at);sound.scaleTimeRange(placed,toDuration:time)} catch {}
+
+    static func make(_ score:Score,width:Int,fps:Int=30)throws->Render {
+        let comp=AVMutableComposition()
+        guard let track=comp.addMutableTrack(withMediaType:.video,preferredTrackID:kCMPersistentTrackID_Invalid),
+              !score.shots.isEmpty else {throw Issue("Klip seçilmedi.")}
+        let sources=score.media.map{AVURLAsset(url:$0.url,options:[AVURLAssetPreferPreciseDurationAndTimingKey:true])}
+        let videos=sources.map{$0.tracks(withMediaType:.video).first}
+        let sounds=sources.map{$0.tracks(withMediaType:.audio).first}
+        let sound=comp.addMutableTrack(withMediaType:.audio,preferredTrackID:kCMPersistentTrackID_Invalid)
+        var hasAudio=false
+        var instructions=[AVVideoCompositionInstructionProtocol]()
+        let w=CGFloat(width),h=w*16/9
+        var at=CMTime.zero
+        var loopImage:CIImage?
+        if score.loop,let first=score.shots.first,score.media.indices.contains(first.source) {
+            let gen=AVAssetImageGenerator(asset:sources[first.source])
+            gen.appliesPreferredTrackTransform=true
+            gen.maximumSize=CGSize(width:max(w,h),height:max(w,h))
+            let t=score.media[first.source].origin+first.start
+            if let cg=try? gen.copyCGImage(at:mediaTime(t),actualTime:nil) {loopImage=CIImage(cgImage:cg)}
+        }
+        for (j,shot) in score.shots.enumerated() {
+            guard sources.indices.contains(shot.source),let src=videos[shot.source],shot.length>0,
+                  shot.start>=0,shot.rate>0 else {throw Issue("Klip kaynağı eksik.")}
+            let item=score.media[shot.source]
+            let start=at
+            let curve:[Double]
+            if shot.length<0.35 {curve=[1]}
+            else if score.fx.contains(0) {curve=[0.15,0.25,0.40,0.20]}
+            else if score.fx.contains(6) {curve=[0.33,0.17,0.17,0.33]}
+            else {curve=[1]}
+            var segments=[Section]()
+            let piece=shot.length/Double(curve.count)
+            for (i,fraction) in curve.enumerated(){
+                let from=shot.start+piece*Double(i)
+                let first=max(src.timeRange.start,mediaTime(item.origin+from))
+                let last=min(CMTimeRangeGetEnd(src.timeRange),mediaTime(item.origin+from+piece))
+                guard last>first else {throw Issue("Klip video süresini aşıyor.")}
+                let range=CMTimeRange(start:first,end:last)
+                let time=mediaTime(shot.duration*fraction)
+                let placed=CMTimeRange(start:at,duration:range.duration)
+                try track.insertTimeRange(range,of:src,at:at)
+                track.scaleTimeRange(placed,toDuration:time)
+                if let original=sounds[shot.source],let sound,score.original>0 {
+                    let a=max(original.timeRange.start,first)
+                    let b=min(CMTimeRangeGetEnd(original.timeRange),last)
+                    if b>a {
+                        let relative=CMTimeSubtract(a,first).seconds/range.duration.seconds
+                        let audioAt=CMTimeAdd(at,mediaTime(time.seconds*relative))
+                        let audible=CMTimeRange(start:a,end:b)
+                        try sound.insertTimeRange(audible,of:original,at:audioAt)
+                        let stretch=mediaTime(max(1.0/60000,time.seconds*audible.duration.seconds/range.duration.seconds))
+                        sound.scaleTimeRange(CMTimeRange(start:audioAt,duration:audible.duration),toDuration:stretch)
+                        hasAudio=true
+                    }
+                }
+                segments.append(Section(time:at.seconds,outputDuration:time.seconds,start:from,length:piece))
+                at=CMTimeAdd(at,time)
+            }
+            let layer=Layer(start:start.seconds,end:at.seconds,transform:src.preferredTransform,
+                            segments:segments,shot:shot,text:caption(shot.title,w))
+            let range=CMTimeRange(start:start,end:at)
+            let tail=j==score.shots.count-1 ? loopImage:nil
+            instructions.append(FlowInstruction(range,track.trackID,layer,score,tail))
+        }
+        let mix=AVMutableAudioMix()
+        var params=[AVAudioMixInputParameters]()
+        if let sound {
+            if hasAudio {
+                let p=AVMutableAudioMixInputParameters(track:sound)
+                p.setVolume(score.original,at:.zero)
+                p.audioTimePitchAlgorithm = .spectral
+                params.append(p)
+            } else {comp.removeTrack(sound)}
+        }
+        if let url=score.music,score.backing>0 {
+            let music=AVURLAsset(url:url)
+            guard let src=music.tracks(withMediaType:.audio).first,
+                  let dest=comp.addMutableTrack(withMediaType:.audio,preferredTrackID:kCMPersistentTrackID_Invalid)
+                  else {throw Issue("Müzik dosyası açılamadı.")}
+            let duration=min(at,src.timeRange.duration)
+            try dest.insertTimeRange(CMTimeRange(start:src.timeRange.start,duration:duration),of:src,at:.zero)
+            let p=AVMutableAudioMixInputParameters(track:dest)
+            p.setVolume(score.backing,at:.zero)
+            if duration.seconds>0.35 {
+                p.setVolumeRamp(fromStartVolume:score.backing,toEndVolume:0,
+                              timeRange:CMTimeRange(start:CMTimeSubtract(duration,mediaTime(0.24)),duration:mediaTime(0.24)))
+            }
+            params.append(p)
+        }
+        mix.inputParameters=params
+        let video=AVMutableVideoComposition()
+        video.customVideoCompositorClass=FlowCompositor.self
+        video.renderSize=CGSize(width:w,height:h)
+        video.frameDuration=CMTime(value:1,timescale:Int32(fps==60 ? 60:30))
+        video.instructions=instructions
+        return Render(comp:comp,video:video,audio:mix)
     }
-    at=CMTimeAdd(at,time)
-   }
-   layers.append(Layer(start:start,end:at.seconds,x:shot.focus,y:shot.pan,text:caption(shot.title,w)))
-  }
-  let mix=AVMutableAudioMix()
-  var params=[AVAudioMixInputParameters]()
-  if let sound,sound.segments.isEmpty{comp.removeTrack(sound)}
-  else if let sound{
-   let p=AVMutableAudioMixInputParameters(track:sound);p.setVolume(score.original,at:.zero);params.append(p)
-  }
-  if let url=score.music {
-   let music=AVURLAsset(url:url)
-   guard let src=music.tracks(withMediaType:.audio).first,let dest=comp.addMutableTrack(withMediaType:.audio,preferredTrackID:kCMPersistentTrackID_Invalid) else{throw Issue("Müzik dosyası açılamadı.")}
-   try dest.insertTimeRange(CMTimeRange(start:.zero,duration:min(at,music.duration)),of:src,at:.zero)
-   let p=AVMutableAudioMixInputParameters(track:dest);p.setVolume(score.backing,at:.zero);params.append(p)
-  }
-  mix.inputParameters=params
-  let list=layers
-  let vc=AVVideoComposition(asset:comp,applyingCIFiltersWithHandler:{(request:AVAsynchronousCIImageFilteringRequest) in
-   let t=request.compositionTime.seconds
-   let layer=list.first(where:{$0.end>t}) ?? list.last!
-   let frame=paint(request.sourceImage,t,layer,score,w,h)
-   request.finish(with:frame,context:nil)
-  })
-  guard let mutable=vc.mutableCopy() as? AVMutableVideoComposition else{throw Issue("Video kompozisyonu hazırlanamadı.")}
-  mutable.renderSize=CGSize(width:w,height:h);mutable.frameDuration=CMTime(value:1,timescale:30)
-  return Render(comp:comp,video:mutable,audio:mix)
- }
- static func paint(_ source:CIImage,_ time:Double,_ layer:Layer,_ s:Score,_ w:CGFloat,_ h:CGFloat)->CIImage{
+ static func paint(_ source:CIImage,_ time:Double,_ layer:Layer,_ s:Score,_ w:CGFloat,_ h:CGFloat,_ tail:CIImage?)->CIImage{
   let rect=CGRect(x:0,y:0,width:w,height:h)
   let e=source.extent
   let u=CGFloat(max(0,min(1,(time-layer.start)/max(0.01,layer.end-layer.start))))
   let a=CGFloat(s.strength),fx=s.fx
   let delta=time-layer.start
-  let hit=CGFloat(max(0,1-delta/0.21))*a
+  let media=s.media[layer.shot.source]
+  let point=layer.sample(time,in:media)
+  let envelope=max(0,1-delta/0.21)
+  let hit=CGFloat(envelope)*a
+  let follow=CGFloat(point.x+layer.shot.offset)
   var zoom:CGFloat=1
+  if layer.shot.zoom{zoom+=0.25*max(0,1-CGFloat(delta/0.35))}
   if fx.contains(8){zoom+=(0.13*u+0.16*hit)*a}
   if fx.contains(2){zoom+=0.1*a}
   let scale=max(w/e.width,h/e.height)*zoom
   let blend:CGFloat=u*u*(3-2*u)
-  let focus:CGFloat=CGFloat(layer.x)+CGFloat(layer.y-layer.x)*blend
+  let first=CGFloat(layer.shot.focus),last=CGFloat(layer.shot.pan)
+  let focus:CGFloat=follow*0.82+(first+(last-first)*blend)*0.18
   let dx=fx.contains(2) ? sin(CGFloat(time)*118)*w*0.04*hit:0
   let x=min(0,max(w-e.width*scale,w/2-focus*e.width*scale+dx))
-  var im=source.transformed(by:CGAffineTransform(a:scale,b:0,c:0,d:scale,tx:x-e.minX*scale,ty:(h-e.height*scale)/2-e.minY*scale)).cropped(to:rect)
-  let contrast=[1.32,1.07,1.22,0.92,1.55,1.15,1.36][s.look]
-  let sat=[1.35,1.2,1.18,0.88,0,0.8,0.7][s.look]
-  im=im.applyingFilter("CIColorControls",parameters:["inputContrast":1+(contrast-1)*s.strength,"inputSaturation":1+(sat-1)*s.strength,"inputBrightness":s.look==6 ? -0.12*s.strength:0])
+  let y=min(0,max(h-e.height*scale,h/2-CGFloat(point.y)*e.height*scale))
+  var im=source.transformed(by:CGAffineTransform(a:scale,b:0,c:0,d:scale,tx:x-e.minX*scale,ty:y-e.minY*scale)).cropped(to:rect)
+  let contrast=[1.32,1.07,1.22,0.92,1.55,1.15,1.36,1.0][s.look]
+  let sat=[1.35,1.2,1.18,0.88,0,0.8,0.7,1.0][s.look]
+  im=im.applyingFilter("CIColorControls",parameters:["inputContrast":(1+(contrast-1)*s.strength)*s.grade.contrast,"inputSaturation":(1+(sat-1)*s.strength)*s.grade.saturation,"inputBrightness":(s.look==6 ? -0.12*s.strength:0)-(layer.shot.dim ? 0.12:0)])
+  if abs(s.grade.warmth)>0.004{
+   let shift=CGFloat(s.grade.warmth)
+   im=im.applyingFilter("CIColorMatrix",parameters:["inputBiasVector":CIVector(x:shift,y:0,z: -shift,w:0)])
+  }
   if fx.contains(7){im=im.applyingFilter("CIComicEffect").applyingFilter("CIPhotoEffectNoir")}
   if fx.contains(5){im=im.applyingFilter("CIBloom",parameters:["inputRadius":w*0.014,"inputIntensity":a*0.7])}
   if fx.contains(1) && hit>0 {im=im.clampedToExtent().applyingFilter("CIMotionBlur",parameters:["inputRadius":w*hit*0.032,"inputAngle":0.15])}
@@ -259,7 +255,16 @@ enum Engine{
    let mask=CIFilter(name:"CIRadialGradient",parameters:["inputCenter":CIVector(x:w/2,y:h/2),"inputRadius0":radius,"inputRadius1":radius+w*0.06,"inputColor0":CIColor.white,"inputColor1":CIColor.black])!.outputImage!
    im=im.applyingFilter("CIBlendWithMask",parameters:["inputMaskImage":mask,kCIInputBackgroundImageKey:CIImage(color:.black)])
   }
-  if let text=layer.text{im=text.transformed(by:CGAffineTransform(translationX:0,y:h*0.11)).composited(over:im)}
+  if let text=layer.text{
+   let lift=max(0,1-CGFloat(delta/0.12))*h*0.017
+   im=text.transformed(by:CGAffineTransform(translationX:0,y:h*CGFloat(s.grade.captions)-lift)).composited(over:im)
+  }
+  if let tail,layer.end-time<0.24{
+   let te=tail.extent,ratio=max(w/tail.extent.width,h/tail.extent.height)
+   let first=tail.transformed(by:CGAffineTransform(a:ratio,b:0,c:0,d:ratio,tx:w/2-te.midX*ratio,ty:h/2-te.midY*ratio)).cropped(to:rect)
+   let t=max(0,min(1,1-(layer.end-time)/min(0.24,(layer.end-layer.start)*0.45)))
+   im=im.applyingFilter("CIDissolveTransition",parameters:["inputTargetImage":first,"inputTime":t])
+  }
   return im.cropped(to:rect)
  }
 }

@@ -21,15 +21,24 @@ func copyIn(_ url:URL)throws->URL{
  try FileManager.default.copyItem(at:url,to:dest)
  return dest
 }
+
+enum ImportKind: String, Identifiable {
+ case clips, more, example, music
+ var id:String {rawValue}
+ var many:Bool {self == .clips || self == .more}
+}
+
 @MainActor final class Studio:ObservableObject{
  @Published var score:Score?
- @Published var frames=[Frame]()
- @Published var length=0.0
+ @Published var model:Footage?
+ @Published var musicURL:URL?
+ @Published var beats=[Double]()
+ @Published var variants=[Score]()
+ @Published var matching:SamplePoint?
+ @Published var pulse:ScanPulse?
  @Published var selected=0
  @Published var tool=0
  @Published var seconds=30.0
- @Published var variant=0
- @Published var reference:Double?
  @Published var position=0.0
  @Published var playing=false
  @Published var message=""
@@ -38,21 +47,34 @@ func copyIn(_ url:URL)throws->URL{
  @Published var output:URL?
  @Published var history=[Score]()
  @Published var locale="ja-JP"
- @Published var chat=["Sana nasıl bir edit hazırlayayım?"]
+ @Published var chat=["İlk sahneyi karart, vuruşta yaklaş veya sonu döngüye bağla."]
  @Published var translation:TranslationSession.Configuration?
+ @Published var fps=30
+ @Published var automatic=true
  let player=AVPlayer()
  let voice=Voice()
  var exporter:AVAssetExportSession?
  var work:Task<Void,Never>?
  var seekToken:Any?
+ private var sessionID=UUID()
  var total:Double{score?.total ?? 0}
  var current:Shot?{guard let s=score,s.shots.indices.contains(selected) else{return nil};return s.shots[selected]}
+ var available:Double {guard let s=score,let x=current else{return 0};return s.media[x.source].length-x.start}
+ var scans:[Footage] { (model.map{[$0]} ?? []) + (score?.media ?? []) }
+ var frameCount:Int {scans.reduce(0){$0+$1.count}}
  init(){
-  seekToken=player.addPeriodicTimeObserver(forInterval:mediaTime(0.1),queue:.main){[weak self] time in
+  seekToken=player.addPeriodicTimeObserver(forInterval:mediaTime(0.07),queue:.main){[weak self] time in
    Task{@MainActor in
-    guard let self,self.playing else{return}
+    guard let self,self.playing,time.seconds.isFinite else{return}
     self.position=time.seconds
-    if self.position>=self.total-0.08 {self.pause()}
+    if let s=self.score {
+     var bound=0.0
+     for (i,shot) in s.shots.enumerated() {
+      bound+=shot.duration
+      if self.position<bound {if self.selected != i {self.selected=i};break}
+     }
+    }
+    if self.position>=self.total-0.04 {self.pause()}
    }
   }
   try? AVAudioSession.sharedInstance().setCategory(.playback,mode:.moviePlayback)
@@ -66,53 +88,150 @@ func copyIn(_ url:URL)throws->URL{
  func seek(_ t:Double){position=max(0,min(t,total));player.seek(to:mediaTime(position),toleranceBefore:.zero,toleranceAfter:.zero)}
  func select(_ index:Int){
   guard let s=score,s.shots.indices.contains(index) else{return}
-  selected=index;pause();seek(s.shots.prefix(index).reduce(0){$0+$1.duration}+0.02)
+  selected=index;pause();seek(s.shots.prefix(index).reduce(0){$0+$1.duration}+0.01)
  }
- func refresh(){
-  guard let score else{return}
-  pause();output=nil
+ private func present(_ next:Score,saveOld:Bool,index:Int) throws {
+  let render=try Engine.make(next,width:540)
+  let item=AVPlayerItem(asset:render.comp)
+  item.videoComposition=render.video;item.audioMix=render.audio
+  if saveOld,let old=score {history=Array((history+[old]).suffix(12))}
+  pause();output=nil;score=next
+  player.replaceCurrentItem(with:item)
+  select(min(max(0,index),next.shots.count-1))
+ }
+ func undo(){
+  guard let prior=history.last else{return}
   do{
-   let render=try Engine.make(score,width:540)
-   let item=AVPlayerItem(asset:render.comp);item.videoComposition=render.video;item.audioMix=render.audio
-   player.replaceCurrentItem(with:item)
-   select(max(0,min(selected,score.shots.count-1)))
+   try present(prior,saveOld:false,index:selected)
+   history.removeLast();musicURL=prior.music;beats=prior.beats
   }catch{message=error.localizedDescription}
  }
  func edit(_ change:(inout Score)->Void){
   guard var s=score else{return}
-  history=Array((history+[s]).suffix(16))
-  change(&s);score=s;refresh()
+  change(&s)
+  do {try present(s,saveOld:true,index:selected)}catch{message=error.localizedDescription}
  }
- func auto(_ look:Int){
-  let shots=Scout.arrange(frames,length,look,seconds,variant,score?.beats ?? [],reference)
-  guard !shots.isEmpty else{return}
-  selected=0
-  edit{$0.look=look;$0.fx=Set(defaultsFX[look]);$0.shots=shots}
+ func reset(){
+  pause();player.replaceCurrentItem(with:nil)
+  let urls=Set(scans.map{$0.url}+[musicURL].compactMap{$0})
+  for u in urls where u.deletingLastPathComponent().standardizedFileURL==FileManager.default.temporaryDirectory.standardizedFileURL {
+   try? FileManager.default.removeItem(at:u)
+  }
+  score=nil;model=nil;variants=[];history=[];selected=0;tool=0;position=0;matching=nil;output=nil;musicURL=nil;beats=[];automatic=true
+ }
+ func cancel(){
+  work?.cancel();exporter?.cancelExport();voice.task?.cancel()
  }
  func start(_ name:String,_ action:@escaping @MainActor () async throws->Void){
   guard job.isEmpty else{return}
-  pause();progress=0;job=name
+  pause();progress=0;job=name;sessionID=UUID()
   work=Task{
-   defer{job="";exporter=nil}
-   do{try await action()}catch{if !Task.isCancelled{message=error.localizedDescription}}
+   defer{job="";exporter=nil;pulse=nil;work=nil;sessionID=UUID()}
+   do{try await action()}catch{if !Task.isCancelled && !(error is CancellationError){message=error.localizedDescription}}
   }
  }
- func load(_ url:URL)async throws{
-  job="Sahneler taranıyor"
-  let scan=Task.detached(priority:.userInitiated){
-   try Scout.scan(url){p in Task{@MainActor in self.progress=p}}
+ func scan(_ url:URL,label:String) async throws -> Footage {
+  let currentID=sessionID
+  let task=Task.detached(priority:.userInitiated){
+   try FrameScan.analyze(url,label:label){tick in
+    Task{@MainActor in
+      guard self.sessionID==currentID,self.job=="Kare analizi" else{return}
+      self.pulse=tick;self.progress=tick.fraction
+    }
+   }
   }
-  let (frames,length)=try await withTaskCancellationHandler(operation:{try await scan.value},onCancel:{scan.cancel()})
+  let value=try await withTaskCancellationHandler(operation:{try await task.value},onCancel:{task.cancel()})
   try Task.checkCancellation()
-  self.frames=frames;self.length=length;variant=0;reference=nil;selected=0;tool=0;history=[]
-  score=Score(video:url,shots:Scout.arrange(frames,length,1,seconds,0,[],nil))
-  refresh()
+  return value
  }
- func music(_ url:URL)async throws{
-  let beats=try await Task.detached{try Scout.rhythm(url)}.value
+ func ingest(_ urls:[URL],as kind:ImportKind)async throws {
+  guard let first=urls.first else{return}
+  switch kind{
+  case .example:
+   job="Kare analizi"
+   let ref=try await scan(first,label:"Referans")
+   if let current=score {
+    try await rebuild(current,reference:ref,autoStyle:true,replace:false,match:nil)
+   }
+   model=ref;automatic=true;matching=nil
+  case .clips,.more:
+   job="Kare analizi"
+   var clips=(kind == .more ? score?.media:nil) ?? []
+   for (i,url) in urls.enumerated(){
+    progress=0
+    let label="Klip \(i+1) / \(urls.count)"
+    let video=try await scan(url,label:label)
+    clips.append(video)
+   }
+   var fresh=Score(media:clips,music:musicURL,shots:[])
+   fresh.beats=beats
+   if musicURL != nil {fresh.original=0.20}
+   let newProject=kind == .clips || score==nil
+   if !newProject,let existing=score {
+    fresh.look=existing.look;fresh.strength=existing.strength;fresh.original=existing.original;fresh.backing=existing.backing
+   }
+   try await rebuild(fresh,reference:model,autoStyle:automatic||newProject,replace:newProject,match:nil)
+   if newProject {automatic=true}
+   matching=nil
+  case .music:
+   job="Vuruşlar aranıyor"
+   let task=Task.detached(priority:.userInitiated){try AudioPulse.detect(first)}
+   let found=try await withTaskCancellationHandler(operation:{try await task.value},onCancel:{task.cancel()})
+   try Task.checkCancellation()
+   guard !AVURLAsset(url:first).tracks(withMediaType:.audio).isEmpty else{throw Issue("Ses kanalı bulunamadı.")}
+   if var fresh=score {
+    fresh.music=first;fresh.original=0.20;fresh.beats=found
+    try await rebuild(fresh,reference:model,autoStyle:automatic,replace:false,match:matching)
+   }
+   musicURL=first;beats=found
+  }
+ }
+ private func rebuild(_ base:Score,reference:Footage?,autoStyle:Bool,replace:Bool,match:SamplePoint?) async throws {
+  job="Üç kurgu hazırlanıyor";progress=0;pulse=nil
+  let length=seconds
+  let worker=Task.detached(priority:.userInitiated){ () throws -> [Score] in
+   let subject=reference ?? base.media.max(by:{$0.length<$1.length})
+   let look=autoStyle ? (subject.map{DirectorCut.bestLook($0)} ?? 1):base.look
+   var options=try DirectorCut.options(base,seconds:length,look:look,reference:reference,match:match)
+   options[0]=try DirectorCut.thumbnails(options[0])
+   return options
+  }
+  let choices=try await withTaskCancellationHandler(operation:{try await worker.value},onCancel:{worker.cancel()})
   try Task.checkCancellation()
-  edit{$0.music=url;$0.original=0.32;$0.beats=beats}
-  message="Müzik eklendi. \(beats.count) vuruş bulundu. Kesimleri hizalamak için Otomatik Kurgu’yu seç."
+  guard let original=choices.first else{throw Issue("Kurgu oluşturulamadı.")}
+  try present(original,saveOld:!replace,index:0)
+  variants=choices;tool=0
+  if replace {history=[]}
+ }
+ func rebuildNow(){
+  guard let s=score else{return}
+  start("Kurgu hazırlanıyor"){try await self.rebuild(s,reference:self.model,autoStyle:self.automatic,replace:false,match:self.matching)}
+ }
+ func choose(_ i:Int) {
+  guard variants.indices.contains(i) else{return}
+  let alt=variants[i]
+  start("Önizleme hazırlanıyor"){
+   let worker=Task.detached(priority:.userInitiated){try DirectorCut.thumbnails(alt)}
+   let ready=try await withTaskCancellationHandler(operation:{try await worker.value},onCancel:{worker.cancel()})
+   try Task.checkCancellation()
+   try self.present(ready,saveOld:true,index:0);self.variants[i]=ready
+  }
+ }
+ func clearMusic(){
+  musicURL=nil;beats=[]
+  if var s=score {
+   s.music=nil;s.beats=[];s.original=1
+   start("Müzik kaldırılıyor"){try await self.rebuild(s,reference:self.model,autoStyle:self.automatic,replace:false,match:self.matching)}
+  }
+ }
+ func clearModel(){
+  model=nil;matching=nil;rebuildNow()
+ }
+ func findSimilar(){
+  if let x=current,let s=score {
+   matching=matching==nil ? s.media[x.source].point(x.start+x.length*0.25):nil
+   rebuildNow()
+  }
  }
  func subtitles(){
   guard let score else{return}
@@ -141,10 +260,19 @@ func copyIn(_ url:URL)throws->URL{
   start("Kurgu hazırlanıyor"){
    guard let advice=await Director.plan(prompt) else{self.chat.append("Örneğin “Manga yap ve yavaşlat” yazabilirsin.");return}
    try Task.checkCancellation()
+   if advice.style != nil {self.automatic=false}
    self.edit{s in
     if let i=advice.style,looks.indices.contains(i){s.look=i;s.fx=Set(defaultsFX[i])}
     if let speed=advice.speed{for j in s.shots.indices{s.shots[j].rate=min(2,max(0.4,speed))}}
     if let strength=advice.strength{s.strength=min(1,max(0,strength))}
+    if let dark=advice.darkenFirst,!s.shots.isEmpty{s.shots[0].dim=dark}
+    if let loop=advice.loop{s.loop=loop}
+    if let zoom=advice.zoomDrop,!s.shots.isEmpty {
+     let target=s.beats.first(where:{$0>min(4,s.total*0.28)}) ?? s.total*0.4
+     var best=0,at=0.0,dist=Double.infinity
+     for j in s.shots.indices {if abs(at-target)<dist{dist=abs(at-target);best=j};at+=s.shots[j].duration}
+     s.shots[best].zoom=zoom
+    }
     if let fx=advice.fx{s.fx.formUnion(fx.filter{effects.indices.contains($0)})}
    }
    self.chat.append("Önizlemeyi güncelledim. Geri al düğmesiyle önceki kurguya dönebilirsin.")
@@ -153,9 +281,11 @@ func copyIn(_ url:URL)throws->URL{
  func export(_ width:Int){
   guard let score else{return}
   start("Video işleniyor"){
-   let render=try Engine.make(score,width:width)
+   let frames=self.fps
+   let render=try Engine.make(score,width:width,fps:frames)
    let url=URL.documentsDirectory.appendingPathComponent("AnimeFlow-"+String(UUID().uuidString.prefix(8))+".mp4")
-   guard let session=AVAssetExportSession(asset:render.comp,presetName:AVAssetExportPresetHighestQuality) else{throw Issue("Dışa aktarma başlatılamadı.")}
+   let preset=width==2160 ? AVAssetExportPresetHEVCHighestQuality:AVAssetExportPresetHighestQuality
+   guard let session=AVAssetExportSession(asset:render.comp,presetName:preset) else{throw Issue("Dışa aktarma başlatılamadı.")}
    self.exporter=session
    session.videoComposition=render.video;session.audioMix=render.audio;session.shouldOptimizeForNetworkUse=true
    let content=ActivityContent(state:BuildPulse.ContentState(status:"0%"),staleDate:nil)
@@ -175,11 +305,18 @@ func copyIn(_ url:URL)throws->URL{
     try? FileManager.default.removeItem(at:url)
     throw error
    }
+   try Task.checkCancellation()
    let asset=AVURLAsset(url:url)
    let tracks=try await asset.loadTracks(withMediaType:.video)
    guard let track=tracks.first else{throw Issue("Video kanalı yok.")}
    let size=try await track.load(.naturalSize)
-   guard Int(size.width)==width else{throw Issue("Çıktı çözünürlüğü doğrulanamadı. Dosyalar uygulamasını kontrol et.")}
+   let rate=try await track.load(.nominalFrameRate)
+   let duration=try await asset.load(.duration)
+   guard Int(size.width.rounded())==width,Int(size.height.rounded())==width*16/9,
+         abs(duration.seconds-score.total)<0.18,rate>=Float(frames)*0.95 else{
+    try? FileManager.default.removeItem(at:url)
+    throw Issue("Çıktı istenen çözünürlüğe, kare hızına veya süreye ulaşmadı. 1080p ve 30 FPS ile tekrar dene.")
+   }
    self.output=url
   }
  }

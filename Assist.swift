@@ -8,28 +8,36 @@ struct Advice:Decodable{
  var speed:Double?
  var fx:[Int]?
  var strength:Double?
+ var darkenFirst:Bool?
+ var loop:Bool?
+ var zoomDrop:Bool?
 }
 enum Director{
  static func plan(_ text:String) async -> Advice? {
   if case .available=SystemLanguageModel.default.availability{
-   let session=LanguageModelSession(instructions:"Respond with only one JSON object for editing video. Optional keys: style integer index from 0 of \(looks); speed number 0.4 to 2; strength number 0 to 1; fx array of effect indices from 0 of \(effects). Omit unchanged keys.")
+   let session=LanguageModelSession(instructions:"Respond with only one JSON object for editing video. Optional keys: style integer index from 0 of \(looks); speed number 0.4 to 2; strength number 0 to 1; fx array of effect indices from 0 of \(effects). darkenFirst, loop, zoomDrop optional booleans. Follow the user’s instructions and omit unchanged keys.")
    if let answer=try? await session.respond(to:text){
     let s=answer.content
     if let i=s.firstIndex(of:"{"),let j=s.lastIndex(of:"}"),i<j,let result=try? JSONDecoder().decode(Advice.self,from:Data(s[i...j].utf8)){return result}
    }
   }
-  let q=text.lowercased()
+  let q=text.lowercased(with:Locale(identifier:"tr_TR"))
   var style=looks.firstIndex{q.contains($0.lowercased())}
   if q.contains("duygusal"){style=3}
   if q.contains("sinema"){style=5}
-  if q.contains("karanlık"){style=6}
+  let first=q.contains("ilk") && (q.contains("karar") || q.contains("karanlık") || q.contains("koyu"))
+  if !first && q.contains("karanlık"){style=6}
+  let loop=q.contains("loop") || q.contains("döngü")
+  let zoom=q.contains("zoom") || q.contains("yaklaş")
+  let off=q.contains("kapat") || q.contains("kaldır")
+  if q.contains("temiz"){style=7}
   if q.contains("dövüş"){style=0}
   let speed:Double?=q.contains("hız") ? 1.35:q.contains("yavaş") ? 0.72:nil
   var fx=effects.indices.filter{q.contains(effects[$0].lowercased())}
   if q.contains("parla"){fx.append(5)}
   if q.contains("sars"){fx.append(2)}
-  guard style != nil || speed != nil || !fx.isEmpty else{return nil}
-  return Advice(style:style,speed:speed,fx:fx.isEmpty ? nil:fx,strength:nil)
+  guard first || zoom || loop || style != nil || speed != nil || !fx.isEmpty else{return nil}
+  return Advice(style:style,speed:speed,fx:fx.isEmpty ? nil:fx,strength:nil,darkenFirst:first ? !off:nil,loop:loop ? !off:nil,zoomDrop:zoom ? !off:nil)
  }
 }
 @MainActor final class Voice{

@@ -1,0 +1,41 @@
+name: AnimeFlow • iPhone IPA
+on:
+  push:
+    branches: [ios-animeflow-deep-frame]
+    paths:
+      - '**.swift'
+      - 'FrameCore.h'
+      - 'build.sh'
+      - 'Tests/**'
+      - '.github/workflows/animeflow.yml'
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  iphone:
+    name: AnimeFlow arm64 · ESign
+    runs-on: macos-15
+    timeout-minutes: 15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check frame measurements
+        run: |
+          xcodebuild -version
+          xcrun clang++ -std=c++20 -I. -fconstexpr-steps=4000000 Tests/Metrics.cpp -o "$RUNNER_TEMP/metrics"
+          "$RUNNER_TEMP/metrics"
+      - name: Build and validate iOS 26 IPA
+        run: bash build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AnimeFlow-iOS-arm64
+          path: AnimeFlow.ipa
+          if-no-files-found: error
+          compression-level: 0
+      - name: Verify complete decoding with synthetic variable-rate video
+        run: |
+          xcrun --sdk macosx swiftc -O -parse-as-library -swift-version 5 -import-objc-header FrameCore.h FrameScan.swift AudioPulse.swift Tests/CheckFrames.swift -o "$RUNNER_TEMP/frames"
+          "$RUNNER_TEMP/frames"

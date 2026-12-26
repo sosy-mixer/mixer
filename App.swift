@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 
 let rose=Color(red:1,green:0.26,blue:0.44)
 let ice=Color(red:0.57,green:0.91,blue:1)
-let tones:[Color]=[.red,rose,.purple,.orange,.gray,ice,.indigo]
+let tones:[Color]=[.red,rose,.purple,.orange,.gray,ice,.indigo,.mint]
 let toolNames=["Kurgu","Stil","Efekt","Klip","Ses","Altyazı","Asistan"]
 let glyphs=["wand.and.stars","swatchpalette","sparkles","scissors","waveform","captions.bubble","bubble.left.and.text.bubble.right"]
 func stamp(_ t:Double)->String{String(format:"%02d:%02d",Int(max(0,t))/60,Int(max(0,t))%60)}
@@ -49,11 +49,15 @@ struct Prism:View{
 }
 @MainActor struct Desk:View{
  @StateObject var s=Studio()
- @State var picker:PhotosPickerItem?
+ @State var picks=[PhotosPickerItem]()
+ @State var pickerOpen=false
  @State var importer=false
- @State var audio=false
+ @State var kind=ImportKind.clips
  @State var exporting=false
  @State var library=false
+ @State var report=false
+ @State var trends=false
+ @State var clean=false
  @State var prompt=""
  @State var title=""
  @State var intensity=0.65
@@ -62,9 +66,48 @@ struct Prism:View{
  @Namespace var glass
  @Environment(\.accessibilityReduceMotion) var reduced
  var body:some View{
+  content
+   .photosPicker(isPresented:$pickerOpen,selection:$picks,maxSelectionCount:kind.many ? 24:1,
+                 selectionBehavior:.ordered,matching:.videos,preferredItemEncoding:.current)
+   .onChange(of:picks){_,items in
+    guard !items.isEmpty else{return}
+    let type=kind;picks=[]
+    s.start("Videolar alınıyor"){
+     var urls=[URL]()
+     for (i,item) in items.enumerated() {
+      try Task.checkCancellation()
+      guard let movie=try await item.loadTransferable(type:Movie.self) else{throw Issue("Video alınamadı.")}
+      urls.append(movie.url);s.progress=Double(i+1)/Double(items.count)
+     }
+     try await s.ingest(urls,as:type)
+    }
+   }
+   .fileImporter(isPresented:$importer,allowedContentTypes:kind == .music ? [.audio]:[.movie],allowsMultipleSelection:kind.many){ result in
+    let type=kind
+    guard case .success(let files)=result else{
+     if case .failure(let e)=result,(e as NSError).code != NSUserCancelledError {s.message=e.localizedDescription}
+     return
+    }
+    guard files.count<=24 else{s.message="Bir kerede en fazla 24 klip seç.";return}
+    s.start("Dosyalar alınıyor"){
+     let local=try await Task.detached(priority:.userInitiated){try files.map{try copyIn($0)}}.value
+     try Task.checkCancellation()
+     try await s.ingest(local,as:type)
+    }
+   }
+   .translationTask(s.translation){session in await s.translate(session)}
+   .alert("AnimeFlow",isPresented:Binding(get:{!s.message.isEmpty},set:{if !$0{s.message=""}})){Button("Tamam"){s.message=""}}message:{Text(s.message)}
+   .confirmationDialog("Geçerli kurguyu kapat?",isPresented:$clean){Button("Yeni proje",role:.destructive){s.reset()}}message:{Text("Dışa aktardığın videolar korunur.")}
+   .sheet(isPresented:$exporting){exportPanel.presentationDetents([.height(400),.large]).presentationDragIndicator(.visible)}
+   .sheet(isPresented:$library){exports}
+   .sheet(isPresented:$report){AnalysisReport(studio:s)}
+   .sheet(isPresented:$trends){TrendBrowser{trends=false;choose(.example)}}
+   .sheet(isPresented:Binding(get:{s.output != nil},set:{if !$0{s.output=nil}})){if let url=s.output{finished(url)}}
+ }
+ var content:some View{
   ZStack{
    Color(red:0.042,green:0.035,blue:0.075).ignoresSafeArea()
-   RadialGradient(colors:[(s.score.map{tones[$0.look]} ?? rose).opacity(0.24),.clear],center:.topTrailing,startRadius:5,endRadius:430).ignoresSafeArea()
+   RadialGradient(colors:[(s.score.map{tones[$0.look]} ?? rose).opacity(0.22),.clear],center:.topTrailing,startRadius:5,endRadius:435).ignoresSafeArea()
    VStack(spacing:10){
     top
     if let score=s.score {workspace(score)}else{welcome}
@@ -74,66 +117,91 @@ struct Prism:View{
   .animation(reduced ? nil:.snappy,value:s.tool)
   .animation(reduced ? nil:.smooth,value:s.job)
   .sensoryFeedback(.selection,trigger:s.tool)
-  .onChange(of:picker){_,item in
-   guard let item else{return}
-   s.start("İçe aktarılıyor"){
-    guard let movie=try await item.loadTransferable(type:Movie.self) else{throw Issue("Video alınamadı.")}
-    try await s.load(movie.url)
-   };picker=nil
-  }
-  .fileImporter(isPresented:$importer,allowedContentTypes:audio ? [.audio]:[.movie]){result in
-   let music=audio
-   s.start("İçe aktarılıyor"){
-    let url=try result.get()
-    let local=try await Task.detached{try copyIn(url)}.value
-    if music{try await s.music(local)}else{try await s.load(local)}
-   }
-  }
-  .translationTask(s.translation){session in await s.translate(session)}
-  .alert("AnimeFlow",isPresented:Binding(get:{!s.message.isEmpty},set:{if !$0{s.message=""}})){Button("Tamam"){s.message=""}}message:{Text(s.message)}
-  .sheet(isPresented:$exporting){exportPanel.presentationDetents([.height(320)]).presentationDragIndicator(.visible)}
-  .sheet(isPresented:$library){exports}
-  .sheet(isPresented:Binding(get:{s.output != nil},set:{if !$0{s.output=nil}})){if let url=s.output{finished(url)}}
+ }
+ func choose(_ type:ImportKind,files:Bool=false){
+  kind=type
+  if files || type == .music {importer=true} else {pickerOpen=true}
  }
  var top:some View{
-  HStack{
+  HStack(spacing:8){
    Menu{
-    PhotosPicker(selection:$picker,matching:.videos){Label("Fotoğraflar",systemImage:"photo.stack")}
-    Button("Dosyalardan video"){audio=false;importer=true}
+    if s.score != nil{
+     Button("Klip ekle"){choose(.more)}
+     Button("Dosyalardan klip ekle"){choose(.more,files:true)}
+    }else{
+     Button("Fotoğraflardan klip seç"){choose(.clips)}
+     Button("Dosyalardan klip seç"){choose(.clips,files:true)}
+    }
+    Button("Referans video seç"){choose(.example)}
+    Button("Dosyalardan referans seç"){choose(.example,files:true)}
+    if s.model != nil{Button("Referansı kaldır"){s.clearModel()}}
+    Button("Müzik ekle"){choose(.music)}
+    if s.musicURL != nil {Button("Müziği kaldır"){s.clearMusic()}}
+    Divider()
+    Button("Trendleri bul"){trends=true}
+    if !s.scans.isEmpty {Button("Kare analizi"){report=true}}
     Button("Dışa aktarılanlar"){openLibrary()}
-   }label:{Image(systemName:"square.stack.3d.up").frame(width:42,height:42)}.glassEffect()
+    if s.score != nil {Button("Yeni proje",role:.destructive){clean=true}}
+   }label:{Image(systemName:"square.stack.3d.up").frame(width:42,height:42)}.glassEffect().accessibilityLabel("Proje ve dosyalar")
    Spacer()
-   HStack(spacing:0){Text("Anime");Text("Flow").foregroundStyle(rose)}.font(.system(size:20,weight:.black,design:.rounded)).tracking(-1)
+   HStack(spacing:0){Text("Anime");Text("Flow").foregroundStyle(rose)}.font(.system(size:21,weight:.black,design:.rounded)).tracking(-1)
    Spacer()
    if s.score != nil{
-    Button{if let old=s.history.popLast(){s.score=old;s.refresh()}}label:{Image(systemName:"arrow.uturn.backward").frame(width:38,height:38)}.disabled(s.history.isEmpty).glassEffect()
-    Button{s.pause();exporting=true}label:{Image(systemName:"square.and.arrow.up").frame(width:42,height:42)}.glassEffect(.regular.tint(rose).interactive())
-   }else{Button{openLibrary()}label:{Image(systemName:"film.stack").frame(width:42,height:42)}.glassEffect()}
-  }
+    Button{s.pause();report=true}label:{Image(systemName:"waveform.path.ecg").frame(width:35,height:39)}.glassEffect().accessibilityLabel("Kare analizi")
+    Button{s.undo()}label:{Image(systemName:"arrow.uturn.backward").frame(width:35,height:39)}.disabled(s.history.isEmpty).glassEffect().accessibilityLabel("Geri al")
+    Button{s.pause();exporting=true}label:{Image(systemName:"square.and.arrow.up").frame(width:42,height:42)}.glassEffect(.regular.tint(rose).interactive()).accessibilityLabel("Dışa aktar")
+   }else{Button{openLibrary()}label:{Image(systemName:"film.stack").frame(width:42,height:42)}.glassEffect().accessibilityLabel("Dışa aktarılanlar")}
+  }.foregroundStyle(.white)
  }
  var welcome:some View{
-  VStack(spacing:16){
-   Spacer()
-   ZStack{
-    Prism().frame(maxHeight:270)
-    VStack(spacing:8){
-     Image(systemName:"play.fill").font(.system(size:34)).frame(width:94,height:94).glassEffect(.regular.tint(rose.opacity(0.3)),in:.circle)
-     Text("ANIMEFLOW   /   STUDIO").font(.caption2.monospaced().bold()).tracking(2)
-    }
+  GeometryReader{geo in
+   ScrollView(showsIndicators:false) {
+    VStack(alignment:.leading,spacing:15){
+     ZStack(alignment:.bottomLeading){
+      LinearGradient(colors:[.indigo.opacity(0.36),rose.opacity(0.08),.black.opacity(0.20)],startPoint:.topLeading,endPoint:.bottomTrailing)
+      Prism().opacity(0.94)
+      LinearGradient(colors:[.clear,Color.black.opacity(0.77)],startPoint:.center,endPoint:.bottom)
+      VStack(alignment:.leading,spacing:8){
+       HStack{
+        Label("KURGU STÜDYOSU",systemImage:"viewfinder").font(.caption2.monospaced().bold()).tracking(1)
+        Spacer()
+        Image(systemName:"waveform").foregroundStyle(ice)
+       }
+       Spacer()
+       Text("Her kareyi\nritme bağla.").font(.system(size:39,weight:.black,design:.rounded)).tracking(-1.6).lineSpacing(-4)
+      }.padding(21)
+     }.frame(height:max(203,min(315,geo.size.height*0.39))).clipShape(RoundedRectangle(cornerRadius:32,style:.continuous)).overlay(RoundedRectangle(cornerRadius:32).stroke(.white.opacity(0.12)))
+     HStack{
+      Text("Kurgu kaynakları").font(.headline)
+      Spacer()
+      Button{trends=true}label:{Label("Trendler",systemImage:"chart.line.uptrend.xyaxis").font(.subheadline.bold()).foregroundStyle(ice)}
+     }.padding(.horizontal,5)
+     HStack(spacing:11){
+      sourceCard("Referans",detail:s.model.map{"\($0.count) kare"} ?? "Stili analiz et",image:"viewfinder",ready:s.model != nil){choose(.example)}
+      sourceCard("Müzik",detail:s.musicURL == nil ? "Vuruşları bul":"\(s.beats.count) vuruş",image:"waveform",ready:s.musicURL != nil){choose(.music)}
+     }
+     if s.model != nil {
+      Button{report=true}label:{Label("Kare raporunu incele",systemImage:"waveform.path.ecg").font(.subheadline).foregroundStyle(ice)}
+     }
+     Text("Referans ve müzik isteğe bağlı. Kliplerini seçtiğinde üç dikey kurgu hazırlanır. Videoların cihazında kalır.").font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal:false,vertical:true).padding(.horizontal,4)
+     Spacer(minLength:4)
+     HStack(spacing:10){
+      Button{choose(.clips)}label:{Label("Klip seç",systemImage:"plus").font(.headline).frame(maxWidth:.infinity).frame(height:58)}.glassEffect(.regular.tint(rose).interactive())
+      Button{choose(.clips,files:true)}label:{Image(systemName:"folder").font(.title3).frame(width:58,height:58)}.glassEffect(.regular.interactive()).accessibilityLabel("Dosyalardan klip seç")
+     }.foregroundStyle(.white)
+     Text("9:16     •     1080P / 4K     •     30 / 60 FPS").tracking(1).font(.caption2.monospaced()).foregroundStyle(.secondary).frame(maxWidth:.infinity)
+    }.padding(.horizontal,3).padding(.vertical,8).frame(minHeight:max(0,geo.size.height-4))
    }
-   VStack(alignment:.leading,spacing:12){
-    Text("Sen seç.\nSahne aksın.").font(.system(size:48,weight:.black,design:.rounded)).tracking(-2).lineSpacing(-6)
-    Text("Videonu içe aktar. Sahneleri bul, ritme uydur ve dikey bir kısa film oluştur.").foregroundStyle(.secondary).font(.subheadline)
-   }.frame(maxWidth:.infinity,alignment:.leading).padding(.horizontal,10)
-   Spacer()
-   GlassEffectContainer(spacing:12){
-    HStack(spacing:12){
-     PhotosPicker(selection:$picker,matching:.videos){Label("Video seç",systemImage:"plus").font(.headline).frame(maxWidth:.infinity).frame(height:60)}.glassEffect(.regular.tint(rose).interactive())
-     Button{audio=false;importer=true}label:{Image(systemName:"folder").font(.title3).frame(width:60,height:60)}.glassEffect(.regular.interactive())
-    }
-   }
-   Text("9:16     •     1080P / 4K     •     30 FPS").tracking(1.8).font(.caption2.monospaced()).foregroundStyle(.secondary)
-  }.padding(.bottom,14)
+  }
+ }
+ func sourceCard(_ name:String,detail:String,image:String,ready:Bool,action:@escaping ()->Void)->some View{
+  Button(action:action){
+   VStack(alignment:.leading,spacing:7){
+    HStack{Image(systemName:image).foregroundStyle(ready ? Color.mint:ice);Spacer();Image(systemName:ready ? "checkmark.circle.fill":"plus.circle").foregroundStyle(ready ? Color.mint:Color.secondary)}
+    Text(name).font(.headline)
+    Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+   }.padding(16).frame(maxWidth:.infinity,alignment:.leading).foregroundStyle(.white)
+  }.glassEffect(.regular.interactive(),in:.rect(cornerRadius:24))
  }
  func workspace(_ score:Score)->some View{
   VStack(spacing:9){
@@ -156,7 +224,7 @@ struct Prism:View{
    timeline(score)
    ScrollView{
     panel(score).padding(12).frame(maxWidth:.infinity,alignment:.leading).id(s.tool).transition(.opacity.combined(with:.offset(x:8,y:0)))
-   }.frame(height:126).glassEffect(.regular,in:.rect(cornerRadius:24))
+   }.frame(height:146).glassEffect(.regular,in:.rect(cornerRadius:24))
    ScrollViewReader{reader in
     ScrollView(.horizontal,showsIndicators:false){
      HStack(spacing:2){
@@ -205,19 +273,32 @@ struct Prism:View{
   }
  }
  @ViewBuilder func cutPanel(_ score:Score)->some View{
-   VStack(spacing:9){
-    Picker("Süre",selection:$s.seconds){ForEach([15,30,45,60],id:\.self){n in Text("\(n) sn").tag(Double(n))}}.pickerStyle(.segmented)
-    HStack{
-     Button("Otomatik Kurgu"){s.variant=0;s.auto(score.look)}.buttonStyle(.glassProminent)
-     Button("Alternatif \(s.variant+1)"){s.variant+=1;s.auto(score.look)}.buttonStyle(.glass)
-    }.font(.subheadline)
+  VStack(spacing:9){
+   HStack(spacing:7){
+    ForEach(0..<3,id:\.self){i in
+     Button{s.choose(i)}label:{
+      Text(["Dengeli","Hızlı","Akıcı"][i]).font(.caption.bold()).frame(maxWidth:.infinity).frame(height:32)
+       .background(score.variant==i ? rose:Color.white.opacity(0.1),in:Capsule())
+     }.foregroundStyle(.white).disabled(!s.variants.indices.contains(i))
+    }
    }
+   HStack{
+    Menu{ForEach([15,30,45,60],id:\.self){n in Button("\(n) sn"){s.seconds=Double(n);s.rebuildNow()}}}label:{Text("\(Int(s.seconds)) sn").font(.caption.bold())}.buttonStyle(.glass)
+    Button("Otomatik kurgu"){s.automatic=true;s.rebuildNow()}.font(.caption.bold()).buttonStyle(.glassProminent)
+    Button{choose(.more)}label:{Image(systemName:"plus")}.buttonStyle(.glass).accessibilityLabel("Klip ekle")
+   }
+   HStack{
+    Button{s.pause();report=true}label:{Text("\(s.frameCount) kare").foregroundStyle(ice)}
+    Spacer()
+    Button{choose(.example)}label:{Text(s.model==nil ? "Referans ekle":"Referansı değiştir")}
+   }.font(.caption)
+  }
  }
  @ViewBuilder func stylePanel(_ score:Score)->some View{
    ScrollView(.horizontal,showsIndicators:false){
     HStack{
      ForEach(looks.indices,id:\.self){i in
-      Button{s.edit{$0.look=i;$0.fx=Set(defaultsFX[i])}}label:{
+      Button{s.automatic=false;s.edit{$0.look=i;$0.fx=Set(defaultsFX[i])};s.rebuildNow()}label:{
        ZStack(alignment:.bottomLeading){
         if let img=s.current?.image{Image(uiImage:img).resizable().scaledToFill().frame(width:90,height:95).clipped().saturation(i==4 ? 0:1)}
         LinearGradient(colors:[tones[i].opacity(0.32),.black.opacity(0.82)],startPoint:.top,endPoint:.bottom)
@@ -243,10 +324,10 @@ struct Prism:View{
  @ViewBuilder func soundPanel(_ score:Score)->some View{
    VStack(alignment:.leading){
     HStack{
-     Button("Müzik ekle"){audio=true;importer=true}.buttonStyle(.glass)
+     Button("Müzik ekle"){choose(.music)}.buttonStyle(.glass)
      if score.music != nil{
-      Button("Ritme kes"){s.auto(score.look)}.buttonStyle(.glassProminent)
-      Button{ s.edit{$0.music=nil;$0.beats=[];$0.original=1} }label:{Image(systemName:"trash")}
+      Button("Ritme kes"){s.rebuildNow()}.buttonStyle(.glassProminent)
+      Button{ s.clearMusic() }label:{Image(systemName:"trash")}
      }
     }
     HStack{Text("Video");Button("−"){s.edit{$0.original=max(0,$0.original-0.1)}};Text("\(Int(score.original*100))%");Button("+"){s.edit{$0.original=min(1,$0.original+0.1)}};Spacer();Text("Müzik");Button("−"){s.edit{$0.backing=max(0,$0.backing-0.1)}};Text("\(Int(score.backing*100))%");Button("+"){s.edit{$0.backing=min(1,$0.backing+0.1)}}}.font(.caption.bold()).buttonStyle(.glass)
@@ -269,7 +350,7 @@ struct Prism:View{
    VStack(alignment:.leading,spacing:8){
     Text(s.chat.last ?? "").font(.caption).foregroundStyle(.secondary)
     HStack{
-     TextField("Sinema yap ve yavaşlat",text:$prompt).textFieldStyle(.roundedBorder)
+     TextField("İlk sahneyi karart",text:$prompt).textFieldStyle(.roundedBorder)
      Button{s.ask(prompt);prompt=""}label:{Image(systemName:"arrow.up").frame(width:32,height:32)}.disabled(prompt.isEmpty).glassEffect(.regular.tint(rose))
     }
    }
@@ -283,35 +364,49 @@ struct Prism:View{
      Button("→"){s.edit{$0.shots.swapAt(i,i+1)};s.select(i+1)}.disabled(i+1>=score.shots.count)
      Button("Sil"){s.edit{$0.shots.remove(at:i)}}.disabled(score.shots.count<2)
      Button("Kopyala"){var copy=shot;copy.id=UUID();s.edit{$0.shots.insert(copy,at:i+1)}}
-     Button(s.reference==nil ? "Benzer sahneler":"Eşleşmeyi kaldır"){s.reference=s.reference==nil ? shot.start:nil;s.auto(score.look)}
+     Button(s.matching==nil ? "Benzer sahneler":"Eşleşmeyi kaldır"){s.findSimilar()}
     }.buttonStyle(.glass).font(.caption)
    }
    ScrollView(.horizontal,showsIndicators:false){HStack{
     Menu(String(format:"%.2f×",shot.rate)){ForEach([0.5,0.75,1,1.25,1.5,2],id:\.self){v in Button(String(format:"%.2f×",v)){s.edit{$0.shots[i].rate=v}}}}
-    Button("Kısalt"){s.edit{$0.shots[i].length=max(0.18,shot.length-0.25)}}
-    Button("Uzat"){s.edit{$0.shots[i].length=min(s.length-shot.start,shot.length+0.25)}}
-    Button("Sol"){s.edit{$0.shots[i].focus=max(0,shot.focus-0.1);$0.shots[i].pan=max(0,shot.pan-0.1)}}
-    Button("Sağ"){s.edit{$0.shots[i].focus=min(1,shot.focus+0.1);$0.shots[i].pan=min(1,shot.pan+0.1)}}
+    Button("Kısalt"){s.edit{$0.shots[i].length=min(shot.length,max(0.18,shot.length-0.25))}}
+    Button("Uzat"){s.edit{$0.shots[i].length=min(s.available,shot.length+0.25)}}
+    Button("Sol"){s.edit{$0.shots[i].offset=max(-0.8,shot.offset-0.1)}}
+    Button("Sağ"){s.edit{$0.shots[i].offset=min(0.8,shot.offset+0.1)}}
    }.font(.caption).buttonStyle(.glass)}
   }
  }
  var busy:some View{
   ZStack{
-   Color.black.opacity(0.52).ignoresSafeArea()
-   VStack(spacing:18){
-    Image(systemName:"sparkles").font(.title).symbolEffect(.pulse,options:.repeating)
-    Text(s.job).bold()
-    if s.progress>0{ProgressView(value:min(1,s.progress));Text("\(Int(s.progress*100))%").monospacedDigit()}else{ProgressView()}
-    if s.translation==nil{
-     Button("Vazgeç"){s.work?.cancel();s.exporter?.cancelExport()}.buttonStyle(.glass)
+   Color.black.opacity(0.57).ignoresSafeArea()
+   VStack(spacing:16){
+    ZStack{
+     Circle().stroke(.white.opacity(0.09),lineWidth:5)
+     Circle().trim(from:0,to:CGFloat(max(0,min(1,s.progress))))
+      .stroke(AngularGradient(colors:[rose,.purple,ice,rose],center:.center),style:StrokeStyle(lineWidth:5,lineCap:.round))
+      .rotationEffect(.degrees(-90)).animation(.linear(duration:0.12),value:s.progress)
+     if s.progress>0{Text("\(Int(min(1,s.progress)*100))%").font(.title3.bold().monospacedDigit())}else{ProgressView()}
+    }.frame(width:94,height:94)
+    Text(s.job).font(.title3.bold())
+    if let pulse=s.pulse{
+     Text(pulse.title).foregroundStyle(.secondary).font(.subheadline)
+     if pulse.expected>0 {
+      Text("\(pulse.current) / \(pulse.expected) kare").font(.headline.monospacedDigit()).foregroundStyle(ice).contentTransition(.numericText())
+      HStack{Text("\(pulse.cuts) kesim");Spacer();Text("\(pulse.flashes) flaş");Spacer();Text("\(pulse.beats) vuruş")}.font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+     }
     }
-   }.padding(26).frame(width:266).glassEffect(.regular,in:.rect(cornerRadius:32))
+    if s.translation==nil{
+     Button("Vazgeç"){s.cancel()}.buttonStyle(.glass)
+    }
+   }.padding(24).frame(maxWidth:330).glassEffect(.regular,in:.rect(cornerRadius:32)).padding(.horizontal,15)
   }
  }
  var exportPanel:some View{
   VStack(alignment:.leading,spacing:20){
    Text("Dışa aktar").font(.largeTitle.bold())
-   Text("MP4   /   9:16   /   30 FPS   /   "+stamp(s.total)).font(.caption.monospaced())
+   Text("MP4   /   9:16   /   "+stamp(s.total)).font(.caption.monospaced())
+   Picker("Kare hızı",selection:$s.fps){Text("30 FPS").tag(30);Text("60 FPS").tag(60)}.pickerStyle(.segmented)
+   Text("60 FPS ve 4K desteği cihaza bağlıdır. Düşük kare hızlı kaynakta ek hareket üretilmez.").font(.caption).foregroundStyle(.secondary)
    ForEach([1080,2160],id:\.self){w in
     Button{exporting=false;s.export(w)}label:{
      HStack{Text(w==1080 ? "Full HD":"4K UHD").bold();Spacer();Text("\(w) × \(w*16/9)");Image(systemName:"arrow.up.right")}.padding(14)
