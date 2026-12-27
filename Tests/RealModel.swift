@@ -21,10 +21,14 @@ import Foundation
         let request=LanguagePacket.revision(revise,selection:"One clip. Shake 0.6.",hasDrops:true,hasBeats:true)
         let answer=try LocalBridge.infer(url:u,packet:request,metal:false){_,_ in true}
         print("MODEL REVISION",answer)
-        let plan=try ModelChange.plan(answer,request:revise,model:"Qwen2.5")
+        let plan=try ModelChange.plan(answer,request:revise,model:ModelSource.pro.title)
         try plan.validate()
         guard plan.remove==["shake"],plan.keys.isEmpty,plan.beat.isEmpty,plan.join==nil,plan.speed==nil else{throw Issue("Model misinterpreted shake removal")}
-        print("PASS on-device engine, Turkish revision removed shake only")
+        print("PASS local inference engine, Turkish revision removed shake only")
+        do {
+            _=try ModelChange.plan(#"[{"op":"remove","key":"saturation","value":0.6}]"#,request:revise,model:"test")
+            preconditionFailure("An unrelated color change was accepted")
+        }catch{print("PASS rejected unrelated color operation before application")}
         do {
             _=try LocalBridge.infer(url:u,packet:packet,metal:false){_,_ in false}
             throw Issue("Cancellation ignored")

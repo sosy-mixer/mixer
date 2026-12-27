@@ -1,16 +1,18 @@
 import Foundation
 
 enum ModelSource:String,CaseIterable,Identifiable,Sendable {
-    case tiny="0.5"
+    case pro="4"
     case standard="1.5"
+    case tiny="0.5"
     var id:String{rawValue}
-    var title:String {"Qwen2.5 · "+rawValue+"B"}
-    var file:String {"qwen2.5-"+rawValue+"b-instruct-q4_k_m.gguf"}
-    var bytes:Int64 {self == .tiny ? 491_000_000:1_120_000_000}
-    var repository:String {"https://huggingface.co/Qwen/Qwen2.5-"+rawValue+"B-Instruct-GGUF"}
+    var title:String {self == .pro ? "Qwen3 · 4B Instruct":"Qwen2.5 · "+rawValue+"B"}
+    var file:String {self == .pro ? "Qwen3-4B-Instruct-2507-Q4_K_M.gguf":"qwen2.5-"+rawValue+"b-instruct-q4_k_m.gguf"}
+    var bytes:Int64 {self == .pro ? 2_500_000_000:self == .tiny ? 491_000_000:1_120_000_000}
+    var repository:String {self == .pro ? "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF":"https://huggingface.co/Qwen/Qwen2.5-"+rawValue+"B-Instruct-GGUF"}
     var url:URL {URL(string:repository+"/resolve/main/"+file+"?download=true")!}
     var digest:String {
         switch self {
+        case .pro:return "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597"
         case .tiny:return "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db"
         case .standard:return "6a1a2eb6d15622bf3c96857206351ba97e1af16c30d7a74ee38970e434e9407e"
         }
@@ -99,7 +101,9 @@ extension LanguagePacket {
         return LanguagePacket(text:chat(guide,user),grammar:g,tokens:630)
     }
     static func revision(_ query:String,selection:String,hasDrops:Bool,hasBeats:Bool)->LanguagePacket {
-        let props=Param.fx+Param.color+["scale","opacity","rotation","x","y","sharp","denoise"]
+        let scope=RevisionScope(query)
+        let allowed=Param.fx+Param.color+["scale","opacity","rotation","x","y","sharp","denoise"]
+        let props=scope.named.isEmpty ? allowed:Array(scope.named)
         let modes=["set","remove"]+(hasBeats ? ["beat"]:[])+(hasDrops ? ["drop"]:[])
         let g="""
         root ::= "[" op ("," op){0,5} "]"
@@ -118,7 +122,8 @@ extension LanguagePacket {
         let system="""
         Translate a Turkish or English edit request to a minimal JSON array. Only include the requested changes, one per property. Use {"op":"remove","key":"shake","value":0} to remove shake. Use {"op":"set","key":"glow","value":0.5} for moderate glow. Use op beat or drop with key punch for timed zoom and flash for white flash. Timed effects have intensity 0 to 1. "sarsıntı" means shake, "parlama" is glow, "flaş" means flash, "kaldır" means remove, "yavaşlat" is speed below 1. Use op speed, transition or loop as needed. No unsupported actions. If impossible return unsupported. No prose.
         """
-        return LanguagePacket(text:chat(system,selection+"\nRequest: "+protected(query,460)),grammar:g,tokens:300)
+        let hints="Allowed controls: "+(scope.named.union(scope.extras).sorted().joined(separator:", "))
+        return LanguagePacket(text:chat(system,selection+"\n"+hints+"\nRequest: "+protected(query,460)),grammar:g,tokens:300)
     }
 }
 struct ModelChange:Decodable {
@@ -128,6 +133,7 @@ struct ModelChange:Decodable {
     static func plan(_ json:String,request:String,model:String)throws->Plan {
         let changes=try JSONDecoder().decode([ModelChange].self,from:Data(json.utf8))
         guard !changes.isEmpty,changes.count<=6 else{throw Issue("No model proposal")}
+        try RevisionScope(request).check(changes)
         var p=Plan(instruction:request,engine:model)
         var keys=Set<String>()
         for x in changes {
@@ -147,5 +153,46 @@ struct ModelChange:Decodable {
         }
         try p.validate()
         return p
+    }
+}
+
+// A bilingual vocabulary limits the controls the model can propose. It never
+// creates edits, supplies parameter values or replaces an unsuccessful answer.
+struct RevisionScope {
+    let named:Set<String>
+    let removing:Bool
+    let extras:Set<String>
+    init(_ prompt:String){
+        let clean=prompt.lowercased(with:Locale(identifier:"tr_TR")).folding(options:.diacriticInsensitive,locale:Locale(identifier:"en_US")).replacingOccurrences(of:"ı",with:"i")
+        let words=clean.split{!$0.isLetter && !$0.isNumber}.map(String.init)
+        func match(_ starts:[String])->Bool {words.contains{w in starts.contains{w.hasPrefix($0)}}}
+        let names:[(String,[String])]=[
+            ("shake",["sars","titres","shake","titret","salla"]),("punch",["zoom","yaklas","punch"]),
+            ("flash",["flas","flash"]),("glow",["glow","isik","parlama"]),("grain",["grain","gren"]),
+            ("bloom",["bloom"]),("trail",["hayalet","trail","ghost"]),("exposure",["pozla","brightness","exposure","parlak"]),
+            ("saturation",["doygun","saturat","saturasyon"]),("contrast",["kontrast","contrast"]),
+            ("temp",["sicak","soguk","temperat","warm","cool"]),("vignette",["vinyet","vignette"]),
+            ("sharp",["keskin","sharpen"]),("denoise",["gurultu","denoise"]),("opacity",["opak","saydam","opacity"]),
+            ("rotation",["dondur","rotate","rotation"]),("scale",["olcek","scale"]),("rgb",["rgb"]),
+            ("motion",["bulanik","bulan","blur"]),("lines",["cizgi","lines"]),("impact",["impact","darbe"])]
+        named=Set(names.compactMap{match($0.1) ? $0.0:nil})
+        var actions=Set<String>()
+        if match(["gecis","transition","whip","spin","glitch","dissolve"]) {actions.insert("transition")}
+        if match(["dongu","loop"]) {actions.insert("loop")}
+        if match(["yavas","hiz","speed","slow","faster"]) {actions.insert("speed")}
+        extras=actions
+        removing=match(["kaldir","kapat","sil","remove","disable","without"])
+    }
+    func check(_ changes:[ModelChange])throws {
+        guard !named.isEmpty || !extras.isEmpty else{return}
+        var actual=Set<String>(),options=Set<String>()
+        for x in changes {
+            if ["loop","speed","transition"].contains(x.op){options.insert(x.op)}
+            else {actual.insert(x.key ?? "")}
+        }
+        let wrongOp=removing && named.count==1 && extras.isEmpty && changes.contains{$0.op != "remove"}
+        guard actual==named,extras==options,!wrongOp else {
+            throw Issue("Öneri, komut dışındaki bir ayarı değiştirecekti. Uygulanmadı. / The model changed another property. No edit was applied.")
+        }
     }
 }

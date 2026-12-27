@@ -30,7 +30,7 @@ struct Root:View{
         ZStack{
             Surface()
             if s.active{Editor(player:player).transition(.opacity.combined(with:.move(edge:.trailing)))}
-            else{Home().transition(.opacity)}
+            else{Home().modifier(DocumentScope()).transition(.opacity)}
         }.animation(reduced ? nil:.snappy(duration:0.32),value:s.active)
         .task{
             s.refresh()
@@ -135,7 +135,7 @@ struct SheetContents:View{
             .presentationDragIndicator(.visible).presentationCornerRadius(36)
             .presentationDetents([.medium,.large],selection:$s.detent)
             .presentationBackground(.ultraThinMaterial)
-            .interactiveDismissDisabled(s.busy != nil).modifier(Notices())
+            .interactiveDismissDisabled(s.busy != nil).modifier(Notices()).modifier(DocumentScope())
     }
     @ViewBuilder var content:some View{
         switch tray{

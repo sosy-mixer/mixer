@@ -61,6 +61,7 @@ struct CopiedTrack {
     @Published var package:URL?
     @Published var srt:URL?
     @Published var plan:Plan?
+    @Published var documentRequest:DocumentRequest?
     @Published var engineReport=""
     @Published var warnings=""
     @Published var epoch=0

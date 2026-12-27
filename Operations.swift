@@ -6,17 +6,10 @@ import AVFoundation
 import UniformTypeIdentifiers
 
 enum Intent {
-    case media,reference,voice,pack,font,cube,audio,relink(Source),subtitle
-    var types:[UTType]{
-        switch self{
-        case .media:return [.movie,.image,.audio]
-        case .reference:return [.movie]
-        case .audio:return [.audio]
-        case .relink(let item):return item.kind == .audio ? [.audio]:item.kind == .photo ? [.image]:[.movie]
-        default:return [.data]
-        }
+    case media,video,photo,reference,voice,pack,font,cube,audio,relink(Source),subtitle,model(ModelSource)
+    var multiple:Bool {
+        switch self {case .media,.video,.audio,.photo:return true;default:return false}
     }
-    var multiple:Bool {if case .media=self{return true};return false}
 }
 private func reportFrames(_ pulse:ScanPulse,_ sink:ProgressSink,_ index:Int=0,_ count:Int=1){
     let info=pulse.expected>0 ? "\(pulse.current) / \(pulse.expected) "+L("kare","frames"):L("Kareler sayılıyor","Counting frames")
@@ -66,6 +59,8 @@ extension Studio {
                     var kind:Kind=type.conforms(to:.audio) ? .audio:type.conforms(to:.image) ? .photo:.video
                     var old:Source?
                     switch intent{
+                    case .video:kind = .video
+                    case .photo:kind = .photo
                     case .reference:kind = .reference
                     case .cube:kind = .cube
                     case .font:kind = .font
@@ -80,7 +75,7 @@ extension Studio {
     }
     func accept(_ url:URL,kind:Kind,label:String,index:Int,count:Int,sink:@escaping ProgressSink,relink:Source?=nil)async throws {
         let reader=io
-        let shouldScan=autoStart || tray == .assistant || kind == .reference || relink != nil || UserDefaults.standard.bool(forKey:"scanImport")
+        let shouldScan=kind == .reference || relink != nil || UserDefaults.standard.bool(forKey:"scanImport")
         sink(nil,"\(index+1) / \(count)  ·  "+label)
         let imported=try await offline {
             try reader.ingest(url,kind,label:label,analyze:shouldScan){reportFrames($0,sink,index,count)}

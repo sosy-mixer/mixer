@@ -188,31 +188,43 @@ struct FileButton<LabelView:View>:View {
     @EnvironmentObject var s:Studio
     let intent:Intent
     @ViewBuilder var label:()->LabelView
-    @State private var showing=false
     init(_ intent:Intent,@ViewBuilder label:@escaping ()->LabelView){self.intent=intent;self.label=label}
-    var body:some View{
-        Button{showing=true}label: {label()}
-            .fileImporter(isPresented:$showing,allowedContentTypes:intent.types,allowsMultipleSelection:intent.multiple){result in
-                switch result {
-                case .success(let files):s.loadURLs(files,intent:intent)
-                case .failure(let error):if !((error as NSError).code==NSUserCancelledError){s.notify(error.localizedDescription)}
-                }
-            }
-    }
+    var body:some View{Button{s.browse(intent)}label:{label()}}
 }
 struct MediaButtons:View {
     @EnvironmentObject var s:Studio
     @State private var picks=[PhotosPickerItem]()
+    @State private var photos=false
+    @State private var images=false
     var body:some View{
-        HStack(spacing:6){
-            PhotosPicker(selection:$picks,maxSelectionCount:60,selectionBehavior:.ordered,matching:.any(of:[.images,.videos]),preferredItemEncoding:.current){
-                Label(L("Fotoğraflar","Photos"),systemImage:"photo.on.rectangle")
-            }.onChange(of:picks){_,items in
-                if !items.isEmpty {picks=[];s.loadPhotos(items)}
-            }
-            FileButton(.media){Label(L("Dosyalar","Files"),systemImage:"folder")}
-            FileButton(.audio){Label(L("Ses","Audio"),systemImage:"waveform")}
-        }.font(.subheadline.weight(.medium)).buttonStyle(.glass).labelStyle(.titleAndIcon).minimumScaleFactor(0.74)
+        VStack(alignment:.leading,spacing:10){
+            HStack(spacing:9){
+                Menu {
+                    Button(L("Fotoğraflar’dan video","Video from Photos"),systemImage:"photo.on.rectangle"){
+                        images=false;photos=true
+                    }
+                    Button(L("Dosyalar’dan video","Video from Files"),systemImage:"folder"){s.browse(.video)}
+                }label:{mediaLabel(L("Video ekle","Add video"),"video.badge.plus")}
+                Button{s.browse(.audio)}label:{mediaLabel(L("Ses ekle","Add audio"),"waveform.badge.plus")}
+            }.buttonStyle(.glass).tint(.iris)
+            HStack(spacing:16){
+                Menu {
+                    Button(L("Fotoğraflar’dan seç","Choose from Photos"),systemImage:"photo"){
+                        images=true;photos=true
+                    }
+                    Button(L("Dosyalar’dan seç","Choose from Files"),systemImage:"folder"){s.browse(.photo)}
+                }label:{Label(L("Fotoğraf","Photo"),systemImage:"photo")}
+                Spacer()
+                FileButton(.media){Label(L("Dosyalar","Files"),systemImage:"folder")}
+            }.buttonStyle(.plain).font(.subheadline.weight(.medium)).foregroundStyle(Color.iris)
+            Text(L("Video ve ses ayrı izlere eklenir. MP3, M4A, WAV, AAC, FLAC veya bir videonun sesini seç.","Video and audio use separate tracks. Choose MP3, M4A, WAV, AAC, FLAC or the audio from a movie.")).micro()
+        }
+        .photosPicker(isPresented:$photos,selection:$picks,maxSelectionCount:60,selectionBehavior:.ordered,matching:images ? .images:.videos,preferredItemEncoding:.current)
+        .onChange(of:picks){_,items in if !items.isEmpty {picks=[];s.loadPhotos(items)}}
+    }
+    private func mediaLabel(_ text:String,_ icon:String)->some View {
+        Label(text,systemImage:icon).font(.subheadline.weight(.semibold)).lineLimit(1)
+            .minimumScaleFactor(0.78).frame(maxWidth:.infinity,minHeight:40).contentShape(Rectangle())
     }
 }
 struct ExportFile:UIViewControllerRepresentable {

@@ -19,10 +19,6 @@ struct MediaPanel:View{
         LazyVStack(spacing:10){
             ForEach(s.project.sources.filter{!favorites || $0.favorite}){m in row(m)}
         }.quickLookPreview($quick)
-        .fileImporter(isPresented:$picker,allowedContentTypes:relink.map{Intent.relink($0).types} ?? [.data]){result in
-            guard let m=relink else{return}
-            s.attempt{let u=try result.get();s.loadURLs([u],intent:.relink(m))}
-        }
         HStack{
             FileButton(.reference){Label(L("Referans","Reference"),systemImage:"viewfinder")}
             Button(L("AI Kurgu","AI Edit")){s.show(.assistant)}
@@ -60,13 +56,11 @@ struct MediaPanel:View{
                 if m.kind == .video && !proxy {Button(L("Proxy oluştur","Create proxy"),systemImage:"rectangle.compress.vertical"){s.makeProxy(m)}}
                 if m.kind == .reference {Button(L("Stili kullan","Use reference style"),systemImage:"paintpalette"){s.useReference(m)}}
                 if [.video,.photo,.audio,.reference].contains(m.kind){
-                    Button(L("Yeniden bağla","Relink"),systemImage:"link"){relink=m;picker=true}
+                    Button(L("Yeniden bağla","Relink"),systemImage:"link"){s.browse(.relink(m))}
                 }
             }label:{Image(systemName:"ellipsis").frame(width:28,height:40)}
         }.block(10)
     }
-    @State private var relink:Source?
-    @State private var picker=false
 }
 extension Studio {
     func useReference(_ m:Source){
