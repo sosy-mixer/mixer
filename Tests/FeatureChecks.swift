@@ -10,6 +10,64 @@ enum FeatureChecks {
         cutBoundaries()
         cameraPath()
         framing()
+        try directorDetails()
+    }
+
+    static func directorDetails()throws {
+        let video=Source(kind:.video,label:"Input",name:UUID().uuidString+".mov",duration:12,pixelsX:1920,pixelsY:1080)
+        var p=MovieProject(name:"Focus and timing",fps:30,format:.vertical)
+        p.sources=[video]
+        let id=try p.place(video.id)
+        var c=p.clip(id)!
+        c.trackSubject=true
+        for i in 0...40 {
+            let x=0.25+Double(i)/80.0
+            let point=SamplePoint(t:Double(i)/30,m:AFMetrics(),cut:false,x:x,y:0.5,boxHeight:0.42,
+                                  textY:nil,saliencyOK:true,textOK:false)
+            let center=c.projectPoint(XY(x,0.5),at:c.phase(i),source:video,size:p.format.canvas(1080),point:point,stability:XY(0,0))
+            precondition(abs(center.x-0.5)<1e-8 && abs(center.y-0.5)<1e-8)
+        }
+        print("PASS smart 9:16 crop kept 41 supplied focus coordinates centred")
+
+        let marks=[6,22,40,60,80,110,158,194,225,279]
+        p.rhythm=Rhythm(beats:marks,drops:[40,194],bass:[22,158],bpm:116)
+        var change=Plan(instruction:"Shake on drops",beat:["shake":0.86],atDrop:true)
+        try change.validate()
+        try p.apply(change,selected:[id])
+        let result=p.clip(id)!
+        for n in marks {
+            let expected:Double=p.rhythm.drops.contains(n) ? 0.86:0
+            precondition(abs(result.get("shake",result.phase(n))-expected)<1e-8)
+        }
+        var none=p;none.rhythm.drops=[]
+        TestSuite.assertThrows{try none.apply(change,selected:[id])}
+        change.beat=["shake":100]
+        TestSuite.assertThrows{try change.validate()}
+        print("PASS beat shake scoped to 2 selected drops in 10 marks, missing drops and invalid magnitudes rejected")
+
+        var seen=Set<String>()
+        for style in Template.allCases {
+            var trial=c
+            trial.start=1
+            let recipe=style.recipe
+            trial.stylize(style,beats:marks,fps:30,rank:2)
+            precondition(trial.transition.kind==recipe.join && !recipe.peaks.isEmpty)
+            for (key,value) in recipe.peaks {
+                precondition(abs(trial.get(key,trial.phase(40))-value)<1e-7)
+            }
+            let signature=recipe.join.rawValue+"-"+recipe.peaks.keys.sorted().joined(separator:",")
+            seen.insert(signature)
+        }
+        precondition(seen.count==10)
+        let input=CheckTiming.clip("clip",duration:12,changes:[1,2,3,4,5,6,7,8,9,10,11],flash: -1)
+        let soft=try Montage.generate(p,inputs:[video.id:input],style:.emotional,seconds:8)
+        let shots=soft.options[0].clips
+        guard let first=shots.first,shots.count>=3 else {throw Issue("Missing emotional cuts")}
+        precondition(first.frames<=90 && first.autoRating==shots.map{$0.autoRating}.max())
+        let tail=shots.dropFirst().map{$0.autoRating}
+        precondition(tail==tail.sorted())
+        precondition(Template.emotional.recipe.speed<Template.rage.recipe.speed)
+        print("PASS all 10 template suggestions applied, emotional opening and intensity order on test footage")
     }
     static func framing() {
         let video=Source(kind:.video,label:"Target",name:"asset.mp4",duration:2,pixelsX:1920,pixelsY:1080)
