@@ -18,7 +18,7 @@ jobs:
       - run: bash ci.sh tests
   apple:
     name: Apple · iOS 26 arm64
-    runs-on: macos-26
+    runs-on: macos-15
     timeout-minutes: 22
     steps:
       - uses: actions/checkout@v4
@@ -26,9 +26,13 @@ jobs:
           persist-credentials: false
       - name: Select SDK
         run: |
-          if [ -d /Applications/Xcode_26.6.app ]; then echo "DEVELOPER_DIR=/Applications/Xcode_26.6.app/Contents/Developer" >> "$GITHUB_ENV"; fi
+          pick=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          if [ -n "$pick" ]; then echo "DEVELOPER_DIR=$pick/Contents/Developer" >> "$GITHUB_ENV"; fi
       - name: Typecheck application and widget
         run: bash ci.sh apple
+      - name: Render and decode a synthetic movie with audio
+        if: contains(github.event.head_commit.message, '[render]')
+        run: bash ci.sh render
       - name: Decode variable-rate video
         if: contains(github.event.head_commit.message, '[scan]')
         run: bash ci.sh scan
