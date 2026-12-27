@@ -71,6 +71,9 @@ import CoreImage
         defer{try? FileManager.default.removeItem(at:tmp)}
         var p=MovieProject(name:"Encoder integration")
         try depot.prepare(p.id)
+        #if !SOSY_SMOKE
+        try PixelChecks.run(tmp)
+        #endif
         let source=Source(kind:.video,label:"Chart",name:UUID().uuidString+".mov",duration:4)
         var track=Source(kind:.audio,label:"Measurement",name:UUID().uuidString+".caf",duration:4,sound:true)
         let url=depot.original(p.id,source)

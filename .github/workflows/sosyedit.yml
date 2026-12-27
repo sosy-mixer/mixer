@@ -20,7 +20,7 @@ jobs:
   apple:
     if: "!contains(github.event.head_commit.message, '[logic]') && !contains(github.event.head_commit.message, '[expo-only]')"
     name: Apple · iOS 26 arm64
-    runs-on: ${{ contains(github.event.head_commit.message, '[intel15]') && 'macos-15-intel' || 'macos-26-intel' }}
+    runs-on: ${{ contains(github.event.head_commit.message, '[silicon]') && 'macos-26' || contains(github.event.head_commit.message, '[intel15]') && 'macos-15-intel' || 'macos-26-intel' }}
     timeout-minutes: 24
     steps:
       - uses: actions/checkout@v4
@@ -32,6 +32,17 @@ jobs:
           if [ -n "$pick" ]; then echo "DEVELOPER_DIR=$pick/Contents/Developer" >> "$GITHUB_ENV"; fi
       - name: Typecheck application and widget
         run: bash ci.sh apple
+      - name: Package verified unsigned app
+        if: contains(github.event.head_commit.message, '[package]')
+        run: bash build.sh
+      - uses: actions/upload-artifact@v4
+        if: contains(github.event.head_commit.message, '[package]')
+        with:
+          name: SosyEditAI-iOS-arm64
+          path: SosyEditAI.ipa
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
       - name: Render and decode a synthetic movie with audio
         if: always() && contains(github.event.head_commit.message, '[render]')
         run: bash ci.sh render
