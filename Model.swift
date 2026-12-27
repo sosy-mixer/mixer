@@ -200,10 +200,13 @@ enum Param {
     static let mask=["maskX","maskY","maskW","maskH","angle","feather","tolerance","spill"]
     static let enhance=["stabilize","sharp","denoise","upscale"]
     static let type=["size","spacing","stroke","shadow"]
-    static let all=Set(motion+fx+color+mask+enhance+type)
+    static let all=Set(motion+fx+color+mask+enhance+type+ToneCurve.allKeys)
     static func initial(_ key:String)->Double {
         switch key {
         case "scale","opacity","cropW","cropH","contrast","saturation","lutMix":return 1
+        case _ where key.hasSuffix("_white"):return 1
+        case _ where key.hasSuffix("_low"):return 0.25
+        case _ where key.hasSuffix("_high"):return 0.75
         case "red","green","blue","master","maskX","maskY","cropX","cropY":return 0.5
         case "maskW","maskH":return 0.6
         case "feather":return 0.04
@@ -453,5 +456,33 @@ struct MovieProject: Codable, Equatable, Identifiable {
             }
             for c in clips where prior.row(c.lane)?.locked==true && prior.clip(c.id)==nil {throw Issue("Locked track")}
         }
+    }
+}
+
+// Five independent luminance knots per curve. A shape-preserving piecewise cubic
+// is evaluated by the graph and the color cube so the two cannot drift apart.
+struct ToneCurve {
+    static let channels=["master","red","green","blue"]
+    static func fields(_ channel:String)->[String] { [channel+"_black",channel+"_low",channel,channel+"_high",channel+"_white"] }
+    static let allKeys=channels.flatMap{fields($0)}
+    let values:[Double]
+    private let slopes:[Double]
+    init(_ clip:Clip,channel:String,phase:Double){
+        let knots=Self.fields(channel).map{clip.get($0,phase)}
+        values=knots
+        var tangents=[Double]()
+        for i in 0..<5 {
+            let l=knots[max(1,i)]-knots[max(0,i-1)]
+            let r=knots[min(4,i+1)]-knots[min(3,i)]
+            tangents.append(l*r<=0 ? 0:2*l*r/(l+r))
+        }
+        slopes=tangents
+    }
+    func value(_ input:Double)->Double {
+        let x=input.clamped(0,1)*4
+        let i=min(3,Int(x)),v=x-Double(i),w=1-v
+        let left=values[i]*w*w*(1+2*v)+slopes[i]*v*w*w
+        let right=values[i+1]*v*v*(1+2*w)-slopes[i+1]*w*v*v
+        return (left+right).clamped(0,1)
     }
 }

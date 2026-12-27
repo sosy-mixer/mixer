@@ -62,7 +62,7 @@ enum PixelChecks {
             let changed=try fx.apply(one,clip:c,u:0.6,frame:16,dim:false,trail:two)
             measure(name,changed)
         }
-        for name in ["exposure","contrast","saturation","highlights","shadows","temp","tint","hue","hslS","hslL","red","green","blue","master"] {
+        for name in ["exposure","contrast","saturation","highlights","shadows","temp","tint","hue","hslS","hslL","red","green","blue","master","red_low","blue_high","master_black","green_white"] {
             var c=plain
             if name.hasPrefix("h") {c.set("hueWidth",0.45)}
             c.set(name,name=="highlights" ? -0.7:0.8)

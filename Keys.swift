@@ -31,7 +31,14 @@ private let names:[String:(String,String)]=[
     "softLight":("Yumuşak ışık","Soft light"),"still":("Sabit","Still"),"typewriter":("Daktilo","Typewriter"),
     "kinetic":("Kinetik","Kinetic"),"karaoke":("Karaoke","Karaoke")
 ]
-func titleOf(_ key:String)->String {if let v=names[key]{return L(v.0,v.1)};return key}
+func titleOf(_ key:String)->String {
+    if let v=names[key]{return L(v.0,v.1)}
+    if key.hasSuffix("_black"){return L("Siyah","Black")}
+    if key.hasSuffix("_white"){return L("Beyaz","White")}
+    if key.hasSuffix("_low"){return L("Koyu","Low")}
+    if key.hasSuffix("_high"){return L("Açık","High")}
+    return key
+}
 
 struct CurveChart:View{
     let keys:[Key]
@@ -131,10 +138,6 @@ struct ParameterPad:View{
                     Button{s.alter(L("Sıfırla","Reset")){$0.set(key,Param.initial(key))}}label:{Image(systemName:"arrow.counterclockwise")}.accessibilityLabel(L("Sıfırla","Reset"))
                 }.buttonStyle(.glass).font(.subheadline)
                 if !curve.isEmpty {graph(c,key,curve,phase)}
-                if ["red","green","blue","master"].contains(key) {
-                    let samples=[Key(0,0),Key(0.5,value),Key(1,1)]
-                    CurveChart(keys:samples,value:value,range:0...1,at:0.5)
-                }
             }.block()
         }
     }
@@ -169,7 +172,8 @@ struct ParameterView:View {
                 ForEach(Compositing.allCases,id:\.self){Text(titleOf($0.rawValue)).tag($0)}
             }.block()
         case .color:
-            ParameterPad(Param.color,s.player)
+            ParameterPad(Param.color.filter{!ToneCurve.channels.contains($0)},s.player)
+            ToneEditor(c:c,player:s.player)
             VStack(alignment:.leading,spacing:12){
                 Picker("LUT",selection:s.clipBinding(\.lut,nil,"LUT")){
                     Text(L("Yok","None")).tag(nil as UUID?)
@@ -210,7 +214,10 @@ struct JoinPanel:View {
                 SelectBar(Join.allCases,s.clipBinding(\.transition.kind,.cut,L("Geçiş","Transition"))){titleOf($0.rawValue)}
                 if c.transition.kind != .cut {
                     let maxFrames=min(c.frames,previous.frames)
-                    Stepper(L("Süre","Duration")+" · \(min(c.transition.frames,maxFrames)) f",value:s.clipBinding(\.transition.frames,1,L("Geçiş süresi","Length")),in:1...max(1,maxFrames))
+                    let amount=c.transition.frames.clamped(1,maxFrames)
+                    Stepper(L("Süre","Duration")+" · \(amount) f",value:Binding(get:{amount},set:{v in
+                        s.alter(L("Geçiş süresi","Length"),merge:"transitionDuration"){$0.transition.frames=v}
+                    }),in:1...max(1,maxFrames))
                     Measure(L("Şiddet","Intensity"),s.clipBinding(\.transition.amount,1,L("Şiddet","Intensity")))
                     Measure(L("Yön","Direction"),s.clipBinding(\.transition.direction,0,L("Yön","Direction")),-180...180,step:1,unit:"°",digits:0)
                     GraphEditor(curve:s.clipBinding(\.transition.curve,Curve(),L("Geçiş eğrisi","Transition curve")))
@@ -218,5 +225,80 @@ struct JoinPanel:View {
                 }
             }.block()
         }else {Text(L("Önceki kliple bitişik olan ikinci klibi seç.","Select the incoming clip at a cut between two adjacent clips.")).block()}
+    }
+}
+
+struct ToneEditor:View {
+    @EnvironmentObject var s:Studio
+    let c:Clip
+    @ObservedObject var player:Transport
+    @State private var channel="master"
+    private var stroke:Color {
+        switch channel {
+        case "red":return .red
+        case "green":return .green
+        case "blue":return .blue
+        default:return .primary
+        }
+    }
+    var body:some View {
+        let keys=ToneCurve.fields(channel)
+        let phase=c.phase(player.frame)
+        let curve=ToneCurve(c,channel:channel,phase:phase)
+        VStack(alignment:.leading,spacing:12){
+            HStack {
+                Text(L("RGB eğrileri","RGB curves")).font(.headline)
+                Spacer()
+                Button {
+                    s.alter(L("Eğriyi sıfırla","Reset curve")){piece in
+                        for key in keys {piece.set(key,Param.initial(key))}
+                    }
+                }label:{Image(systemName:"arrow.counterclockwise").frame(width:36,height:36)}
+                .accessibilityLabel(L("Kanalı sıfırla","Reset channel"))
+            }
+            Picker(L("Kanal","Channel"),selection:$channel) {
+                ForEach(ToneCurve.channels,id:\.self){name in Text(name=="master" ? "RGB":String(name.prefix(1)).uppercased()).tag(name)}
+            }.pickerStyle(.segmented)
+            let color=stroke
+            Canvas {ctx,size in
+                let w=size.width,h=size.height
+                var grid=Path()
+                for i in 0...4 {
+                    let t=CGFloat(i)/4
+                    grid.move(to:CGPoint(x:w*t,y:0));grid.addLine(to:CGPoint(x:w*t,y:h))
+                    grid.move(to:CGPoint(x:0,y:t*h));grid.addLine(to:CGPoint(x:w,y:t*h))
+                }
+                grid.move(to:CGPoint(x:0,y:h));grid.addLine(to:CGPoint(x:w,y:0))
+                ctx.stroke(grid,with:.color(.secondary.opacity(0.25)),lineWidth:0.7)
+                var line=Path()
+                for n in 0...160 {
+                    let x=Double(n)/160
+                    let point=CGPoint(x:x*w,y:h*(1-curve.value(x)))
+                    if n==0 {line.move(to:point)} else {line.addLine(to:point)}
+                }
+                ctx.stroke(line,with:.color(color),style:StrokeStyle(lineWidth:2.2,lineCap:.round))
+                for n in 0...4 {
+                    let p=CGRect(x:CGFloat(n)*w/4-6,y:h*(1-curve.values[n])-6,width:12,height:12)
+                    let dot=Path(ellipseIn:p)
+                    ctx.fill(dot,with:.color(Color(uiColor:.systemBackground)))
+                    ctx.stroke(dot,with:.color(color),lineWidth:2.2)
+                }
+            }
+            .frame(height:150).contentShape(Rectangle())
+            .overlay {
+                GeometryReader{g in
+                    Color.clear.contentShape(Rectangle()).gesture(DragGesture(minimumDistance:0).onChanged{e in
+                        let i=Int((4*e.startLocation.x/max(1,g.size.width)).rounded()).clamped(0,4)
+                        let key=keys[i]
+                        let v=Double(1-e.location.y/max(1,g.size.height)).clamped(0,1)
+                        s.alter(titleOf(channel),merge:key){piece in
+                            piece.set(key,v,piece.tracks[key]?.isEmpty==false ? phase:nil)
+                        }
+                    })
+                }
+            }
+            .padding(8)
+        }.block()
+        ParameterPad(keys,player).id(channel)
     }
 }

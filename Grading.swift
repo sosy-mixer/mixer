@@ -79,12 +79,14 @@ final class GradeBook {
     private func cube(_ input:CIImage,_ c:Clip,_ u:Double,chroma:Bool)->CIImage {
         let names=["hue","hslS","hslL","hueTarget","hueWidth","red","green","blue","master","tolerance","spill","feather"]
         let props=names.map{c.get($0,u)}
-        let key=props.map{String(Int(($0*1000).rounded()))}.joined(separator:"/")+(chroma ? "_"+c.keyColor+String(c.invert):"")
+        let knots=ToneCurve.allKeys.map{c.get($0,u)}
+        let key=(props+knots).map{String(Int(($0*1000).rounded()))}.joined(separator:"/")+(chroma ? "_"+c.keyColor+String(c.invert):"")
         let lut=cached(key) {
             let n=33,color=RGB(c.keyColor)
-            func bend(_ x:Double,_ y:Double)->Double {
-                (x+4*x*(1-x)*(y-0.5)).clamped(0,1)
-            }
+            let master=ToneCurve(c,channel:"master",phase:u)
+            let red=ToneCurve(c,channel:"red",phase:u)
+            let green=ToneCurve(c,channel:"green",phase:u)
+            let blue=ToneCurve(c,channel:"blue",phase:u)
             var table=[Float]()
             table.reserveCapacity(n*n*n*4)
             for i in 0..<(n*n*n) {
@@ -107,9 +109,9 @@ final class GradeBook {
                     let w=z*z*(3-2*z)
                     rgb=RGB.fromHSL(h+w*props[0]*0.5,(s+w*props[1]).clamped(0,1),(l+w*props[2]).clamped(0,1))
                 }
-                table.append(Float(bend(bend(rgb.r,props[5]),props[8])*alpha))
-                table.append(Float(bend(bend(rgb.g,props[6]),props[8])*alpha))
-                table.append(Float(bend(bend(rgb.b,props[7]),props[8])*alpha))
+                table.append(Float(master.value(red.value(rgb.r))*alpha))
+                table.append(Float(master.value(green.value(rgb.g))*alpha))
+                table.append(Float(master.value(blue.value(rgb.b))*alpha))
                 table.append(Float(alpha))
             }
             return CubeLUT(size:n,bytes:table.withUnsafeBytes{Data($0)})
@@ -119,7 +121,7 @@ final class GradeBook {
     func grade(_ input:CIImage,_ c:Clip,_ u:Double,lut:URL?)throws->CIImage {
         func v(_ k:String)->Double {c.get(k,u)}
         var img=input
-        if c.mask == .chroma || ["hue","hslS","hslL","red","green","blue","master"].contains(where:{abs(v($0)-Param.initial($0))>0.0001}) {
+        if c.mask == .chroma || (["hue","hslS","hslL"]+ToneCurve.allKeys).contains(where:{abs(v($0)-Param.initial($0))>0.0001}) {
             img=cube(img,c,u,chroma:c.mask == .chroma)
         }
         if v("exposure") != 0 {img=img.applyingFilter("CIExposureAdjust",parameters:["inputEV":v("exposure")])}

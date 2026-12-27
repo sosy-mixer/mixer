@@ -75,6 +75,32 @@ enum Regression {
         precondition(soundSelected==linked)
         print("PASS timed Director captions, pinned-line preservation, two-source match handles and visual-only command scope")
 
+        var graded=base.clips[0]
+        for channel in ToneCurve.channels {
+            let neutral=ToneCurve(graded,channel:channel,phase:0)
+            for i in 0...1024 {
+                let x=Double(i)/1024
+                precondition(abs(neutral.value(x)-x)<0.000001)
+            }
+            for key in ToneCurve.fields(channel){graded.set(key,Param.initial(key),0)}
+            graded.set(channel+"_low",0.08,1)
+            graded.set(channel+"_high",0.94,1)
+            let last=ToneCurve(graded,channel:channel,phase:1)
+            let mid=ToneCurve(graded,channel:channel,phase:0.5)
+            precondition(abs(mid.value(0.25)-0.165)<0.000001)
+            precondition(abs(last.value(0.75)-0.94)<0.000001)
+            var prev=0.0
+            for n in 0...4096 {
+                let y=last.value(Double(n)/4096)
+                precondition(y>=prev && y<=1);prev=y
+            }
+        }
+        var colorTest=base;colorTest.clips=[graded]
+        try colorTest.check()
+        let reloaded=try JSONDecoder().decode(MovieProject.self,from:JSONEncoder().encode(colorTest))
+        precondition(reloaded.clips==colorTest.clips)
+        print("PASS four five-knot curves, identity, monotone segments, animated control points and project persistence")
+
         var song=Source(kind:.audio,label:"Measurement",name:UUID().uuidString+".caf",duration:8,sound:true)
         var meter=EnergyGrid()
         var samples=[Float]()
