@@ -151,17 +151,3 @@ extension Studio {
         }
     }
 }
-extension Clip {
-    func projectPoint(_ xy:XY,at u:Double,source:Source,size:(Int,Int),point:SamplePoint?,stability:XY)->XY{
-        let w=Double(size.0),h=Double(size.1),sw=Double(source.pixelsX),sh=Double(source.pixelsY)
-        let cw=sw*get("cropW",u),ch=sh*get("cropH",u)
-        let cx=(sw*get("cropX",u)-cw/2).clamped(0,sw-cw),cy=(sh*get("cropY",u)-ch/2).clamped(0,sh-ch)
-        let stable=get("stabilize",u),r=(fit ? min(w/cw,h/ch):max(w/cw,h/ch))*(1+stable*0.13)
-        let fx=trackSubject ? point?.x ?? 0.5:0.5,fy=trackSubject ? point?.y ?? 0.5:0.5
-        let ax=fit ? (w-cw*r)/2:(w/2-(sw*fx-cx)*r+stable*stability.x*cw*r).clamped(w-cw*r,0)
-        let ay=fit ? (h-ch*r)/2:(h/2-(sh*fy-cy)*r+stable*stability.y*ch*r).clamped(h-ch*r,0)
-        let scale=get("scale",u)*(1+0.32*get("punch",u)),a=get("rotation",u)*Double.pi/180
-        let dx=((sw*xy.x-cx)*r+ax-w/2)*scale,dy=((sh*xy.y-cy)*r+ay-h/2)*scale
-        return XY(0.5+get("x",u)+(dx*cos(a)-dy*sin(a))/w,0.5+get("y",u)+(dx*sin(a)+dy*cos(a))/h)
-    }
-}

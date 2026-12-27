@@ -65,24 +65,19 @@ struct CanvasFX {
     }
     func frame(_ original:CIImage,clip c:Clip,u:Double,point:SamplePoint?,stabilization:XY,bypass:Bool)->CIImage {
         let e=original.extent
-        let cw=e.width*(bypass ? 1:c.get("cropW",u)),ch=e.height*(bypass ? 1:c.get("cropH",u))
-        let cx=(e.width*c.get("cropX",u)-cw/2).clamped(0,e.width-cw)
-        let cy=(e.height*c.get("cropY",u)-ch/2).clamped(0,e.height-ch)
-        let crop=CGRect(x:e.minX+cx,y:e.minY+cy,width:cw,height:ch)
+        let box=CameraFrame(c,phase:u,source:XY(Double(e.width),Double(e.height)),canvas:XY(Double(w),Double(h)),focus:point,offset:stabilization,bypass:bypass)
+        let crop=CGRect(x:e.minX+CGFloat(box.cropX),y:e.minY+CGFloat(box.cropY),width:box.cropW,height:box.cropH)
         var image=original.cropped(to:crop).local()
-        let fit=c.fit || bypass
-        let stable=bypass ? 0:c.get("stabilize",u)
-        let ratio=(fit ? min(w/cw,h/ch):max(w/cw,h/ch))*(1.0+stable*0.13)
+        let ratio=CGFloat(box.ratio)
         if ratio>1.001 && c.get("upscale",u)>0 && !bypass {
             image=image.applyingFilter("CILanczosScaleTransform",parameters:["inputScale":ratio,"inputAspectRatio":1])
             image=image.applyingFilter("CISharpenLuminance",parameters:["inputSharpness":c.get("upscale",u)*0.17])
         }else {image=image.transformed(by:CGAffineTransform(scaleX:ratio,y:ratio))}
-        let x=c.trackSubject && !bypass ? CGFloat(point?.x ?? 0.5):0.5
-        let y=c.trackSubject && !bypass ? CGFloat(point?.y ?? 0.5):0.5
-        let sx=stable*stabilization.x*image.extent.width,sy=stable*stabilization.y*image.extent.height
-        let tx=fit ? (w-image.extent.width)/2:(w/2-(e.width*x-cx)*ratio+sx).clamped(w-image.extent.width,0)
-        let ty=fit ? (h-image.extent.height)/2:(h/2-(e.height*y-cy)*ratio+sy).clamped(h-image.extent.height,0)
-        image=image.positioned(tx,ty)
+        image=image.positioned(CGFloat(box.x),CGFloat(box.y))
+        if c.fit || bypass {
+            let matte=CGRect(x:(w-CGFloat(box.matteW))/2,y:(h-CGFloat(box.matteH))/2,width:box.matteW,height:box.matteH)
+            image=image.cropped(to:matte)
+        }
         if bypass {return image.cropped(to:rect)}
         let scale=c.get("scale",u)*(1+0.32*c.get("punch",u))
         return image.scaled(scale,around:center)

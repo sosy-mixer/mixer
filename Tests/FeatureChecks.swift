@@ -8,6 +8,62 @@ enum FeatureChecks {
         try reference()
         try measurement()
         cutBoundaries()
+        cameraPath()
+        framing()
+    }
+    static func framing() {
+        let video=Source(kind:.video,label:"Target",name:"asset.mp4",duration:2,pixelsX:1920,pixelsY:1080)
+        var clip=Clip(lane:UUID(),asset:video.id,start:0,frames:60)
+        let still=XY(0.5,0.5),shift=XY(0.01,-0.012)
+        let moved=XY(still.x+shift.x,still.y+shift.y)
+        clip.set("stabilize",1)
+        for fit in [false,true] {
+            clip.fit=fit
+            for format in Format.allCases {
+                for width in [1.0,0.62] {
+                    clip.set("cropW",width)
+                    clip.set("cropH",width)
+                    let size=format.canvas(1080)
+                    let tracked=clip.projectPoint(moved,at:0.5,source:video,size:size,point:nil,stability:XY(-shift.x,-shift.y))
+                    precondition(abs(tracked.x-0.5)+abs(tracked.y-0.5)<1e-8)
+                    let center=XY(Double(size.0),Double(size.1))
+                    let box=CameraFrame(clip,phase:0.5,source:XY(1920,1080),canvas:center,focus:nil,offset:XY(0.055,-0.055))
+                    precondition(box.x<=(center.x-box.matteW)*0.5+1e-6 && box.y<=(center.y-box.matteH)*0.5+1e-6)
+                    precondition(box.x+box.cropW*box.ratio>=(center.x+box.matteW)/2-1e-6)
+                    precondition(box.y+box.cropH*box.ratio>=(center.y+box.matteH)/2-1e-6)
+                }
+            }
+        }
+        print("PASS 16 canvas, fit and crop combinations, stabilized feature projection and matte coverage")
+    }
+
+    static func cameraPath() {
+        var t=0.0
+        var points=[SamplePoint]()
+        for i in 0..<120 {
+            let dt=i%3==0 ? 1.0/24:1.0/48
+            var m=AFMetrics()
+            t+=dt
+            m.dx=i==60 ? 0.62:dt*0.20
+            m.dy=i==60 ? -0.71:dt*(-0.14)
+            points.append(SamplePoint(t:t,m:m,cut:i==60,x:0.5,y:0.5,boxHeight:0.23,
+                                      textY:nil,saliencyOK:false,textOK:false))
+        }
+        for i in points.indices {
+            let q=FrameAnalysis.displacement(points,at:i)
+            precondition(abs(q.x)<1e-8 && abs(q.y)<1e-8,"Drift across pan or cut")
+        }
+        let source=CheckTiming.clip("probe",duration:2,changes:[1],flash:40)
+        var left=0.0,right=0.0
+        for i in 10..<110 where abs(i-40)>14 && abs(i-60)>10 {
+            let v=FrameAnalysis.displacement(source.points,at:i)
+            let original=i%2==0 ? 0.015: -0.015
+            let residual=original+v.y
+            left+=abs(original);right+=abs(residual)
+        }
+        let pause=FrameAnalysis.displacement(source.points,at:40)
+        precondition(left>0 && right<left*0.18 && pause.y==0)
+        print("PASS VFR constant pan at 120 frame positions, cut and flash boundaries, corrected jitter ratio \(right/left)")
     }
     static func cutBoundaries() {
         let first=mixRate/4,last=3*mixRate/4

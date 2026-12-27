@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mode="$1"
-common=(Model.swift Timeline.swift Archive.swift Direction.swift SoundDesign.swift FrameScan.swift AudioPulse.swift StyleTiming.swift Curation.swift Highlights.swift Planner.swift EditTiming.swift)
+common=(Model.swift Timeline.swift Archive.swift Direction.swift SoundDesign.swift MotionStudy.swift FrameScan.swift AudioPulse.swift StyleTiming.swift Curation.swift Highlights.swift Planner.swift EditTiming.swift)
 flags=(-swift-version 5 -parse-as-library -import-objc-header FrameCore.h)
 if [[ "$mode" == tests ]]; then
   swiftc -version

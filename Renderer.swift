@@ -4,32 +4,6 @@ import CoreImage
 import CoreVideo
 import CoreGraphics
 
-struct FrameAnalysis {
-    let scans:[UUID:Footage]
-    func point(_ clip:Clip,_ time:Double)->SamplePoint? {
-        guard let id=clip.asset,let track=scans[id],!track.points.isEmpty else{return nil}
-        return track.point(time)
-    }
-    // Remove high-frequency displacement relative to a short local camera path.
-    func antiShake(_ clip:Clip,_ time:Double)->XY {
-        guard let id=clip.asset,let track=scans[id],!track.points.isEmpty else{return XY(0,0)}
-        let i=track.pointIndex(time)
-        var x=0.0,y=0.0,weight=0.0
-        for sign in [-1,1] {
-            var a=0.0,b=0.0
-            for k in 1...10 {
-                let n=i+k*sign
-                guard track.points.indices.contains(n) else{break}
-                let f=track.points[sign>0 ? n:n+1]
-                if f.cut || abs(track.points[n].t-time)>0.28 {break}
-                a+=f.m.dx*Double(sign);b+=f.m.dy*Double(sign)
-                let w=exp(-Double(k*k)/32)
-                x+=a*w;y+=b*w;weight+=w
-            }
-        }
-        return XY((x/max(1,weight)).clamped(-0.06,0.06),(y/max(1,weight)).clamped(-0.06,0.06))
-    }
-}
 final class Renderer {
     let m:MovieProject
     let analysis:FrameAnalysis
@@ -69,14 +43,17 @@ final class Renderer {
             matte=matte.softened(min(raw.extent.width,raw.extent.height)*c.get("feather",u)*0.12)
             raw=raw.applyingFilter("CIBlendWithMask",parameters:["inputBackgroundImage":CIImage(color:.clear).cropped(to:raw.extent),"inputMaskImage":matte])
         }
-        let p=analysis.point(c,sourceTime),stabilize=analysis.antiShake(c,sourceTime)
+        let p=analysis.point(c,sourceTime)
+        let stabilize=c.get("stabilize",u)>0 ? analysis.antiShake(c,sourceTime):XY(0,0)
         var result=effects.frame(raw,clip:c,u:u,point:p,stabilization:stabilize,bypass:false)
         result=try grade.grade(result,c,u,lut:table(c))
         var ghost:CIImage?
         if c.get("trail",u)>0,frame>c.start {
             let older=max(c.start,frame-max(1,m.fps/12)),t=c.videoTime(older)
             let previous=try bank.fetch(c,time:t,token:trailSeed,exact:true)
-            ghost=effects.frame(previous,clip:c,u:c.phase(older),point:analysis.point(c,t),stabilization:stabilize,bypass:false)
+            let past=c.phase(older)
+            let correction=c.get("stabilize",past)>0 ? analysis.antiShake(c,t):XY(0,0)
+            ghost=effects.frame(previous,clip:c,u:past,point:analysis.point(c,t),stabilization:correction,bypass:false)
         }
         result=try effects.apply(result,clip:c,u:u,frame:frame,dim:dim,trail:ghost)
         result=try effects.mask(result,clip:c,u:u)
