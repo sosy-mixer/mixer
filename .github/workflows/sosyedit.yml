@@ -17,6 +17,17 @@ jobs:
         with:
           persist-credentials: false
       - run: bash ci.sh tests
+  local_model:
+    name: Local Qwen inference
+    if: contains(github.event.head_commit.message, '[model]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile local engine and infer on test data
+        run: bash Tests/realmodel.sh
   apple:
     if: "!contains(github.event.head_commit.message, '[logic]') && !contains(github.event.head_commit.message, '[expo-only]')"
     name: Apple · iOS 26 arm64
