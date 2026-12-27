@@ -60,7 +60,7 @@ final class Renderer {
     private func table(_ c:Clip)->URL? {m.source(c.lut).map{bank.depot.original(m.id,$0)}}
     private func image(_ c:Clip,at frame:Int,original:Bool=false,token:UUID?=nil,timeOverride:Double?=nil)throws->CIImage {
         let u=c.phase(frame)
-        let sourceTime=timeOverride ?? c.time(frame)
+        let sourceTime=timeOverride ?? c.videoTime(frame)
         var raw=try bank.fetch(c,time:sourceTime,token:token,exact:original)
         if original {return effects.frame(raw,clip:c,u:u,point:nil,stabilization:XY(0,0),bypass:true)}
         if c.mask == .subject {
@@ -74,7 +74,7 @@ final class Renderer {
         result=try grade.grade(result,c,u,lut:table(c))
         var ghost:CIImage?
         if c.get("trail",u)>0,frame>c.start {
-            let older=max(c.start,frame-max(1,m.fps/12)),t=c.time(older)
+            let older=max(c.start,frame-max(1,m.fps/12)),t=c.videoTime(older)
             let previous=try bank.fetch(c,time:t,token:trailSeed,exact:true)
             ghost=effects.frame(previous,clip:c,u:c.phase(older),point:analysis.point(c,t),stabilization:stabilize,bypass:false)
         }
@@ -90,7 +90,7 @@ final class Renderer {
         guard len>0,frame-c.start<len else{return incoming}
         let progress=Double(frame-c.start+1)/Double(len+1)
         // Cut boundaries are exclusive. Never decode the next shot as a transition handle.
-        let at=outgoing.time(outgoing.end-1)
+        let at=outgoing.videoTime(outgoing.end-1)
         let previous=try image(outgoing,at:outgoing.end-1,timeOverride:at)
         let a=analysis.point(outgoing,at),b=analysis.point(c,c.time(frame))
         let shift=XY((a?.x ?? 0.5)-(b?.x ?? 0.5),(a?.y ?? 0.5)-(b?.y ?? 0.5))

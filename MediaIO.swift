@@ -134,7 +134,7 @@ struct MediaIO {
         for i in 0..<clip.frames {
             try Task.checkCancellation()
             try autoreleasepool {
-                let t=clip.time(clip.start+i)
+                let t=clip.videoTime(clip.start+i)
                 let img=try stream.frame(t,method:.sample)
                 let ratio=min(1,520.0/max(img.extent.width,img.extent.height))
                 let small=img.transformed(by:CGAffineTransform(scaleX:ratio,y:ratio))

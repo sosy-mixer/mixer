@@ -241,6 +241,7 @@ struct Clip: Codable, Equatable, Identifiable {
     var label=""
     var locked=false
     var group:UUID?
+    var audioLink:UUID?
     var map=[Key]()
     var values=[String:Double]()
     var tracks=[String:[Key]]()
@@ -263,6 +264,13 @@ struct Clip: Codable, Equatable, Identifiable {
     func active(_ f:Int)->Bool { start<=f && f<end }
     func phase(_ f:Int)->Double { (Double(f-start)/Double(max(1,frames))).clamped(0,1) }
     func time(_ f:Int)->Double {map.at(phase(f))}
+    // Source ranges are half-open. On a reverse shot, frame zero is the last
+    // chosen source frame instead of the frame just outside the trim.
+    func videoTime(_ f:Int)->Double {
+        let t=time(f)
+        if map.count<2 || f>=end{return t}
+        return min(t,time(f+1))
+    }
     func get(_ key:String,_ u:Double=0)->Double {
         tracks[key]?.at(u,default:values[key] ?? Param.initial(key)) ?? values[key] ?? Param.initial(key)
     }
@@ -381,28 +389,47 @@ struct MovieProject: Codable, Equatable, Identifiable {
         guard [24,25,30,60].contains(fps),name.count<=160,folder.count<=100,sources.count<=600,
               lanes.count<=80,clips.count<=12000,options.count<=3,Set(sources.map{$0.id}).count==sources.count,
               Set(lanes.map{$0.id}).count==lanes.count,Set(clips.map{$0.id}).count==clips.count,
-              lanes.contains(where:{$0.role == .picture}) else{throw Issue("Invalid project structure")}
+              lanes.contains(where:{$0.role == .picture}),lastFrame>=0,lastFrame<=10_368_000,
+              log.count<=1000,Set(options.map{$0.id}).count==options.count,Set(lanes.map{$0.name}).count==lanes.count,
+              lanes.allSatisfy({!$0.name.isEmpty && $0.name.count<64}),
+              (rhythm.beats+rhythm.bass+rhythm.drops).allSatisfy({(0...10_368_000).contains($0)}),
+              (0...100_000).contains(rhythm.bpm),(0.1...5).contains(profile.pace),(0...4).contains(profile.amplitude),
+              (0...4).contains(profile.tone),(0...4).contains(profile.saturation),abs(profile.warmth)<=4 else{throw Issue("Invalid project structure")}
         for m in sources {
             guard m.duration.isFinite,m.duration>=0,m.duration<=86400,m.name==URL(fileURLWithPath:m.name).lastPathComponent,
                   UUID(uuidString:(m.name as NSString).deletingPathExtension) != nil,!m.name.contains("\\"),!m.name.contains("/"),
-                  m.name.utf8.count<128,m.waveStep>0 else {throw Issue("Invalid local asset")}
+                  !m.name.contains("\u{0}"),m.name.utf8.count<128,m.label.count<=1024,m.waveStep>=0.000001,
+                  (0...65536).contains(m.pixelsX),(0...65536).contains(m.pixelsY),abs(m.firstPTS)<1_000_000,
+                  (0...10000).contains(m.bpm),m.peak>=0,m.peak<1e5,m.wave.allSatisfy({$0>=0 && $0<=1}),
+                  (m.beats+m.bass+m.drops).allSatisfy({$0>=0 && $0<=86402}) else {throw Issue("Invalid local asset")}
         }
         for c in clips {
             guard let row=row(c.lane),c.start>=0,c.start<=5_184_000,c.frames>0,c.frames<=5_184_000,
                   c.transition.frames>=0,c.transition.frames<=5_184_000,c.transition.amount>=0,c.transition.amount<=1,
                   c.map.wellFormed,c.sound.bands.count==10,c.sound.bands.allSatisfy({abs($0)<=24}),c.sound.volume>=0,c.sound.volume<=4,
+                  abs(c.transition.direction)<=360,c.transition.curve.a.normalized,c.transition.curve.b.normalized,
+                  [c.sound.bass,c.sound.compressor,c.sound.noise].allSatisfy({(0...1).contains($0)}),
+                  (-48...0).contains(c.sound.ceiling),[c.sound.fadeIn,c.sound.fadeOut].allSatisfy({(0...500000).contains($0)}),
                   c.words.string.count<20000,c.words.tokens.count<=6000,c.path.count<=5000,c.path.allSatisfy({$0.normalized}),
-                  c.words.tokens.allSatisfy({$0.t>=0 && $0.end<=1 && $0.t<$0.end}),
+                  c.words.tokens.allSatisfy({$0.t>=0 && $0.end<=1 && $0.t<$0.end && $0.text.count<=4000}),
+                  Set(c.words.tokens.map{$0.id}).count==c.words.tokens.count,c.words.family.count<=240,c.words.language.count<=48,
+                  c.words.color.count<=12,c.words.accent.count<=12,c.words.border.count<=12,c.keyColor.count<=12,
                   c.tracks.allSatisfy({(key,t) in Param.all.contains(key) && t.wellFormed && t.allSatisfy{Param.bounds(key).contains($0.v)}}),
                   c.values.allSatisfy({Param.all.contains($0.key) && Param.bounds($0.key).contains($0.value)}) else{throw Issue("Invalid clip parameters")}
             if row.role == .picture || row.role == .audio {
                 guard let m=source(c.asset),
-                      (row.role == .picture ? [.photo,.video].contains(m.kind):m.sound),
+                      (row.role == .picture ? [.photo,.video].contains(m.kind):m.sound && [.video,.audio].contains(m.kind)),
                       c.map.count>=2,c.map.first?.u==0,c.map.last?.u==1,
                       c.map.allSatisfy({$0.v >= -0.000001 && $0.v<=m.duration+0.0001}) else{throw Issue("Insufficient source handles or missing media")}
             }
             if let lut=c.lut,source(lut)?.kind != .cube {throw Issue("LUT missing")}
             if let font=c.words.faceID,source(font)?.kind != .font {throw Issue("Font missing")}
+        }
+        let pairs=Dictionary(grouping:clips.filter{$0.audioLink != nil},by:{$0.audioLink!})
+        for group in pairs.values {
+            guard group.count==2,group[0].lane != group[1].lane,group[0].group==group[1].group,group[0].group != nil,
+                  group[0].start==group[1].start,group[0].frames==group[1].frames,
+                  group[0].map==group[1].map,group[0].asset==group[1].asset else{throw Issue("Linked audio is out of sync")}
         }
         for lane in lanes {
             let items=ordered(lane.id)

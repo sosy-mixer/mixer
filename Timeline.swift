@@ -34,6 +34,47 @@ extension MovieProject {
         for id in all {try change(id){$0.start+=delta}}
     }
     mutating func perform(_ op:Action)throws {
+        let prior=self
+        try performSingle(op)
+        try reconcileLinkedAudio(from:prior,operation:op)
+        if let id=rhythm.source,let before=prior.clip(id){
+            if let after=clip(id) {
+                if (before.start != after.start || before.frames != after.frames || before.map != after.map || before.asset != after.asset) && prior.fps == fps {setRhythm(after)}
+            }else{rhythm=Rhythm()}
+        }
+    }
+    private mutating func reconcileLinkedAudio(from old:MovieProject,operation op:Action)throws {
+        let paired=Dictionary(grouping:old.clips.filter{$0.audioLink != nil},by:{$0.audioLink!})
+        if paired.isEmpty {return}
+        func same(_ a:Clip,_ b:Clip)->Bool{a.start==b.start && a.frames==b.frames && a.map==b.map && a.asset==b.asset}
+        for (link,pair) in paired where pair.count==2 {
+            guard let a=clip(pair[0].id),let b=clip(pair[1].id),a.audioLink==link,b.audioLink==link else{continue}
+            if !same(a,b){
+                let leftChanged = !same(a,pair[0])
+                let src=leftChanged ? a:b
+                let dst=leftChanged ? b:a
+                guard src.asset==dst.asset else {throw Issue("Ungroup linked audio before replacing a source")}
+                try change(dst.id){c in
+                    c.start=src.start;c.frames=src.frames;c.map=src.map
+                    if case .split=op {c.sound.fadeOut=0}
+                }
+            }
+            // Split, copy and freeze can create pieces on just one side of a link.
+            let new=clips.filter{$0.audioLink==link && old.clip($0.id)==nil}
+            for shot in new {
+                guard let other=pair.first(where:{$0.lane != shot.lane}) else{continue}
+                let group=UUID()
+                var twin=other
+                twin.id=UUID();twin.group=group;twin.audioLink=group
+                twin.start=shot.start;twin.frames=shot.frames;twin.map=shot.map
+                if case .split=op {twin.sound.fadeIn=0}
+                if shot.map.first?.v==shot.map.last?.v {twin.sound.mute=true}
+                try change(shot.id){$0.group=group;$0.audioLink=group}
+                clips.append(twin)
+            }
+        }
+    }
+    private mutating func performSingle(_ op:Action)throws {
         switch op {
         case let .split(id,t):
             let c=try require(id)
@@ -98,7 +139,7 @@ extension MovieProject {
         case let .group(ids,flag):
             guard !flag || ids.count>1 else{throw Issue("Select at least two clips")}
             let group=flag ? UUID():nil
-            for id in expanded(ids) {try change(id){$0.group=group}}
+            for id in expanded(ids) {try change(id){$0.group=group;if !flag {$0.audioLink=nil}}}
         case let .duration(id,length):
             let c=try require(id)
             guard length>0,length<=5_184_000 else{throw Issue("Invalid duration")}
@@ -133,10 +174,12 @@ extension MovieProject {
             var copy=try require(id)
             guard row(copy.lane)?.role == .picture,source(copy.asset)?.sound==true else{throw Issue("No source audio")}
             let lane=room(.audio,start:copy.start,end:copy.end)
-            let group=copy.group ?? UUID()
+            guard copy.audioLink==nil else{throw Issue("Already linked to a separate audio track")}
+            let group=copy.group ?? UUID(),link=UUID()
+            copy.audioLink=link
             copy.id=UUID();copy.lane=lane;copy.group=group;copy.sound.mute=false
             copy.values=[:];copy.tracks=[:];copy.transition=Crossing()
-            try change(id){$0.sound.mute=true;$0.group=group}
+            try change(id){$0.sound.mute=true;$0.group=group;$0.audioLink=link}
             clips.append(copy)
         case let .key(id,name,k):
             try change(id){$0.set(name,k.v,k.u,k.curve)}
@@ -159,7 +202,10 @@ extension MovieProject {
             l.role==role && !l.locked && !l.hidden && !clips.contains{$0.lane==l.id && $0.start<end && $0.end>start}
         }) {return track.id}
         let label:[Role:String]=[.picture:"V",.text:"T",.audio:"A",.effect:"FX"]
-        let lane=Lane(role:role,name:(label[role] ?? "L")+String(lanes.filter{$0.role==role}.count+1))
+        let prefix=label[role] ?? "L"
+        var index=1
+        while lanes.contains(where:{$0.name==prefix+String(index)}){index+=1}
+        let lane=Lane(role:role,name:prefix+String(index))
         lanes.append(lane)
         return lane.id
     }
@@ -208,9 +254,13 @@ extension MovieProject {
         return max(0,result)
     }
     mutating func captions(_ cues:[CaptionCue],locale:String,karaoke:Bool,replace:Bool=true) throws {
-        if replace {clips.removeAll{$0.words.isCaption && $0.words.language==locale && !$0.locked}}
+        if replace {
+            let pinned=Set(lanes.filter{$0.locked}.map{$0.id})
+            clips.removeAll{$0.words.isCaption && $0.words.language==locale && !$0.locked && !pinned.contains($0.lane)}
+        }
         guard !cues.isEmpty else {throw Issue("No timed text found")}
-        let id=room(.text,start:0,end:duration,new:true)
+        let reusable=lanes.first{l in l.role == .text && !l.locked && !l.hidden && !clips.contains(where:{$0.lane==l.id})}
+        let id=reusable?.id ?? room(.text,start:0,end:duration,new:true)
         var edge=0
         let groups=karaoke ? CaptionText.group(cues,compact:locale.hasPrefix("ja")):cues
         for line in groups.prefix(6000) where line.end>line.start {

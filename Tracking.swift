@@ -44,7 +44,7 @@ struct MaskPanel:View{
     }
     var fields:[String]{
         switch c.mask {
-        case .chroma:return ["tolerance","spill"]
+        case .chroma:return ["tolerance","spill","feather"]
         case .subject:return ["feather"]
         case .linear:return ["maskX","maskY","angle","feather"]
         case .freeform:return ["maskX","maskY","angle","feather"]
@@ -101,7 +101,7 @@ struct TrackingPanel:View{
                 GeometryReader{g in
                     let w=g.size.width,h=g.size.height
                     ZStack(alignment:.topLeading){
-                        Thumb(url:s.depot.original(s.project.id,m),at:max(0,m.firstPTS+v.time(v.start)),limit:960)
+                        Thumb(url:s.depot.original(s.project.id,m),at:max(0,m.firstPTS+v.videoTime(v.start)),limit:960)
                         Rectangle().strokeBorder(.mint,lineWidth:2.5).background(Color.mint.opacity(0.16))
                             .frame(width:box.width*w,height:box.height*h).offset(x:box.minX*w,y:(1-box.maxY)*h)
                     }.clipShape(RoundedRectangle(cornerRadius:14)).contentShape(Rectangle())
@@ -132,7 +132,7 @@ extension Studio {
                 let size=movie.format.canvas(360)
                 var x=[Key](),y=[Key]()
                 for n in max(target.start,subject.start)..<min(target.end,subject.end) {
-                    let u=target.phase(n),v=subject.phase(n),t=target.time(n)
+                    let u=target.phase(n),v=subject.phase(n),t=target.videoTime(n)
                     let location=target.projectPoint(XY(xs.at(u),ys.at(u)),at:u,source:media,size:size,point:analysis.point(target,t),stability:analysis.antiShake(target,t))
                     let shift:Double=isText ? 0.5:0
                     x.append(Key(v,location.x.clamped(0,1)-shift));y.append(Key(v,location.y.clamped(0,1)-shift))

@@ -8,6 +8,7 @@ permissions:
   contents: read
 jobs:
   tests:
+    if: "!contains(github.event.head_commit.message, '[expo-only]')"
     name: Timeline and edit plans
     runs-on: ubuntu-latest
     timeout-minutes: 8
@@ -17,6 +18,7 @@ jobs:
           persist-credentials: false
       - run: bash ci.sh tests
   apple:
+    if: "!contains(github.event.head_commit.message, '[logic]') && !contains(github.event.head_commit.message, '[expo-only]')"
     name: Apple · iOS 26 arm64
     runs-on: macos-26-intel
     timeout-minutes: 24
@@ -33,6 +35,18 @@ jobs:
       - name: Render and decode a synthetic movie with audio
         if: always() && contains(github.event.head_commit.message, '[render]')
         run: bash ci.sh render
+      - name: Launch the app in iPhone Simulator
+        if: always() && contains(github.event.head_commit.message, '[simulator]')
+        timeout-minutes: 14
+        run: bash Tests/simulator.sh
+      - name: Store simulator evidence
+        if: always() && contains(github.event.head_commit.message, '[simulator]')
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sosy-Edit-AI-iPhone-17-Pro
+          path: ${{ runner.temp }}/screens
+          retention-days: 14
+          if-no-files-found: warn
       - name: Decode variable-rate video
         if: contains(github.event.head_commit.message, '[scan]')
         run: bash ci.sh scan

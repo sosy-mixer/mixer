@@ -79,7 +79,7 @@ final class GradeBook {
     private func cube(_ input:CIImage,_ c:Clip,_ u:Double,chroma:Bool)->CIImage {
         let names=["hue","hslS","hslL","hueTarget","hueWidth","red","green","blue","master","tolerance","spill","feather"]
         let props=names.map{c.get($0,u)}
-        let key=props.map{String(Int(($0*1000).rounded()))}.joined(separator:"/")+(chroma ? "_"+c.keyColor:"")
+        let key=props.map{String(Int(($0*1000).rounded()))}.joined(separator:"/")+(chroma ? "_"+c.keyColor+String(c.invert):"")
         let lut=cached(key) {
             let n=33,color=RGB(c.keyColor)
             func bend(_ x:Double,_ y:Double)->Double {
@@ -94,7 +94,7 @@ final class GradeBook {
                     let r=rgb.r-color.r,g=rgb.g-color.g,b=rgb.b-color.b
                     let delta=sqrt(r*r+g*g+b*b)
                     let t=((delta-props[9])/max(0.012,props[11])).clamped(0,1)
-                    alpha=t*t*(3-2*t)
+                    alpha=t*t*(3-2*t);if c.invert {alpha=1-alpha}
                     let remove=(1-alpha)*props[10]
                     rgb.r=max(0,rgb.r-color.r*remove)
                     rgb.g=max(0,rgb.g-color.g*remove)
