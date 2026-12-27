@@ -18,8 +18,8 @@ jobs:
       - run: bash ci.sh tests
   apple:
     name: Apple · iOS 26 arm64
-    runs-on: macos-15
-    timeout-minutes: 22
+    runs-on: macos-26-intel
+    timeout-minutes: 24
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,7 +31,7 @@ jobs:
       - name: Typecheck application and widget
         run: bash ci.sh apple
       - name: Render and decode a synthetic movie with audio
-        if: contains(github.event.head_commit.message, '[render]')
+        if: always() && contains(github.event.head_commit.message, '[render]')
         run: bash ci.sh render
       - name: Decode variable-rate video
         if: contains(github.event.head_commit.message, '[scan]')
