@@ -32,7 +32,7 @@ jobs:
     if: "!contains(github.event.head_commit.message, '[logic]') && !contains(github.event.head_commit.message, '[expo-only]')"
     name: Apple · iOS 26 arm64
     runs-on: ${{ contains(github.event.head_commit.message, '[sequoia]') && 'macos-15' || contains(github.event.head_commit.message, '[silicon]') && 'macos-26' || contains(github.event.head_commit.message, '[intel15]') && 'macos-15-intel' || 'macos-26-intel' }}
-    timeout-minutes: 34
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,7 +61,7 @@ jobs:
         run: bash ci.sh render
       - name: Launch the app in iPhone Simulator
         if: "!cancelled() && (success() || steps.package.outcome == 'success') && contains(github.event.head_commit.message, '[simulator]')"
-        timeout-minutes: 14
+        timeout-minutes: 26
         run: bash Tests/simulator.sh
       - name: Store simulator evidence
         if: always() && contains(github.event.head_commit.message, '[simulator]')

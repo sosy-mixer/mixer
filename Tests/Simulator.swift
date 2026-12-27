@@ -26,6 +26,31 @@ import CoreImage
         }
         throw Issue("Timed out waiting for the editor")
     }
+    static func throughPicker(_ s:Studio,_ intent:Intent,url:URL)async throws{
+        try await Task.sleep(nanoseconds:750_000_000)
+        s.browse(intent)
+        func picker(_ vc:UIViewController?)->UIDocumentPickerViewController?{
+            guard let vc else{return nil}
+            if let match=vc as? UIDocumentPickerViewController{return match}
+            if let match=picker(vc.presentedViewController){return match}
+            for child in vc.children {if let match=picker(child){return match}}
+            return nil
+        }
+        for _ in 0..<40 {
+            try await Task.sleep(nanoseconds:250_000_000)
+            let windows=UIApplication.shared.connectedScenes.compactMap{$0 as? UIWindowScene}.flatMap{$0.windows}
+            if let p=windows.compactMap({picker($0.rootViewController)}).first,p.viewIfLoaded?.window != nil {
+                guard p.allowsMultipleSelection==intent.multiple else {throw Issue("Picker multiplicity incorrect")}
+                try await Task.sleep(nanoseconds:700_000_000)
+                // Exercise the delegate using local disposable fixtures; no private APIs or fake touch events.
+                p.delegate?.documentPicker?(p,didPickDocumentsAt:[url])
+                try await waitForStudio(s)
+                guard s.documentRequest==nil else{throw Issue("Picker did not return a URL")}
+                return
+            }
+        }
+        throw Issue("Could not present UIDocumentPicker on active sheet")
+    }
     static func launch(_ s:Studio)async{
         guard ProcessInfo.processInfo.arguments.contains("-SosyVerify") else{return}
         guard !FileManager.default.fileExists(atPath:dir.appendingPathComponent("started").path) else{return}
@@ -38,8 +63,17 @@ import CoreImage
             s.create("Prism","Shorts",.vertical,30,false)
             let p=s.project
             guard s.active,s.tray == .media,p.folder=="Shorts" else{throw Issue("New project failed")}
-            s.loadURLs([url,audio],intent:.media)
-            try await waitForStudio(s)
+            guard s.modelChoice == .pro else{throw Issue("4B not selected by default")}
+            put("stage","video picker")
+            try await throughPicker(s,.video,url:url)
+            guard s.project.clips.count==1,s.project.sources.first?.kind == .video,
+                s.project.clips.first?.lane==p.lanes[0].id else{throw Issue("Video did not reach V1")}
+            put("stage","audio picker")
+            try await throughPicker(s,.audio,url:audio)
+            guard s.project.sources.last?.kind == .audio,s.project.clips.last?.lane==p.lanes[1].id,
+                  s.scans.isEmpty,s.project.options.isEmpty else{throw Issue("Audio did not reach A1 or analysis was automatic")}
+            put("import","PASS native Files picker presented twice, simulated document delegate returns checked on V1/A1, no automatic recut")
+            put("stage","timeline editing")
             guard s.project.sources.count==2,s.project.clips.count==2,s.project.rhythm.beats.count>=4,
                   let item=s.project.clips.first,let audioClip=s.project.clips.last else{throw Issue("Import failed")}
             s.tray=nil
@@ -84,8 +118,23 @@ import CoreImage
             put("playback",s.player.playing && s.player.frame>6 ? "PASS preview clock advanced":"Audio device unavailable")
             s.player.pause();s.player.issue=nil;s.message=nil
             s.choose(item.id);s.target=2
-            s.direct(Plan.parse("Bana agresif bir anime edit yap"),onlySelection:false,trimMusic:true)
+            let original=s.project
+            s.askModel("Bana agresif bir anime edit yap",generate:true,onlySelection:false,keepSound:true)
+            guard s.proposal==nil,s.busy==nil,s.message != nil,s.project==original else{throw Issue("Missing model must not trigger an automatic edit")}
+            s.message=nil
+            put("stage","validating separate test GGUF")
+            s.show(.assistant)
+            try await throughPicker(s,.model(.tiny),url:dir.appendingPathComponent("test-model.gguf"))
+            guard ModelVault.installed(.tiny),s.modelChoice == .tiny else{throw Issue("Model import failed")}
+            put("stage","measuring 120 frames + offline model inference")
+            s.askModel("Bana agresif bir anime edit yap",generate:true,onlySelection:false,keepSound:true)
             try await waitForStudio(s)
+            guard let draft=s.proposal,draft.variants.count==3,s.project==original else{throw Issue("Model edited without confirmation or did not propose three cuts")}
+            put("stage","applying proposal")
+            s.applyProposal(draft,variant:0,trimMusic:true)
+            try await waitForStudio(s)
+            put("localized","PASS default 4B, no model blocked, test GGUF via Files delegate with SHA-256, actual Qwen2.5 0.5B simulator inference, pending plan left document intact before Apply")
+            put("stage","alternate cut + AAC render")
             guard s.project.options.count==3,let src=item.asset,s.scans[src]?.count==120 else{throw Issue("Direction or frame count failed")}
             s.option(1,trimMusic:true)
             guard s.project.choice==1 else{throw Issue("Alternate cut not applied")}

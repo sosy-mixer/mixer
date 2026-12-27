@@ -1,9 +1,14 @@
 import SwiftUI
+import UIKit
 import PhotosUI
 
 struct DirectorPanel:View {
     @EnvironmentObject var s:Studio
     @State private var prompt=""
+    @State private var generation=true
+    @State private var variant=0
+    @State private var keepSound=true
+    @AppStorage("localModel") private var modelValue=ModelSource.pro.rawValue
     @State private var selectionOnly=false
     @State private var matchDuration=true
     @State private var reference:PhotosPickerItem?
@@ -12,10 +17,11 @@ struct DirectorPanel:View {
     var captionLanguage:String? {autoCaptions ? language:nil}
     var videos:[Source]{s.project.sources.filter{$0.kind == .video}}
     var body:some View{
-        cuts
         inputs
-        styles
+        ModelControls()
         assistant
+        if generation {styles}
+        cuts
     }
     @ViewBuilder private var cuts:some View {
         if !s.project.options.isEmpty {
@@ -40,6 +46,12 @@ struct DirectorPanel:View {
         VStack(alignment:.leading,spacing:13){
             GroupTitle(L("Kaynaklar","Sources"),"\(s.aiSources.count) / \(videos.count)")
             MediaButtons()
+            if let track=s.project.clip(s.project.rhythm.source) {
+                Label(track.label,systemImage:"waveform").font(.subheadline.weight(.medium)).lineLimit(1)
+            }
+            if generation && !videos.isEmpty {
+                Toggle(L("Videonun kendi sesini koru","Keep original video sound"),isOn:$keepSound).font(.subheadline)
+            }
             if !videos.isEmpty {
                 ScrollView(.horizontal,showsIndicators:false){
                     LazyHStack(spacing:9){
@@ -87,8 +99,7 @@ struct DirectorPanel:View {
                     }
                 }
             }
-            let recipe=s.template.recipe
-            Text(titleOf(recipe.join.rawValue)+"  ·  "+recipe.peaks.keys.sorted().map{titleOf($0)}.joined(separator:" / ")).micro()
+            Text(L("Stil ve hedef süre modele rehberlik eder. Yeni bir plan istediğinde geçerli olur.","Style and target duration guide the next request to the model.")).micro()
             Measure(L("Hedef süre","Target length"),$s.target,1...180,step:1,unit:" s",digits:0)
             Text(L("V1 üzerindeki kilitli ve gruplu bölümler korunur. Yeterli görüntü yoksa kurgu daha kısa biter.","Locked and grouped shots on V1 are kept. Limited material can produce a shorter edit.")).micro()
             Toggle(L("Klip konuşmalarına altyazı ekle","Caption speech in clips"),isOn:$autoCaptions).font(.subheadline)
@@ -98,31 +109,99 @@ struct DirectorPanel:View {
                 }
                 Text(L("Yerel dil modeli gerekir. Ritim için eklediğin ses tanıma dışında kalır. Her kurgu otomatik satırları yeniler, kilitli satırlar korunur.","Requires an on-device model. Music is excluded. Each cut replaces generated lines, keeping pinned lines.")).micro()
             }
-            Primary(L("Üç kurgu oluştur","Create three edits"),"sparkles"){
-                s.direct(Plan(instruction:s.template.rawValue,generate:true,style:s.template),onlySelection:false,trimMusic:matchDuration,captionLanguage:captionLanguage)
-            }.disabled(s.aiSources.isEmpty)
         }.block()
     }
+    var model:ModelSource {ModelSource(rawValue:modelValue) ?? .pro}
+    var blocked:Bool {
+        if !ModelVault.installed(model) || s.busy != nil || prompt.count>460 {return true}
+        if generation {return s.aiSources.isEmpty}
+        return prompt.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty || (selectionOnly && s.selection.isEmpty)
+    }
     private var assistant:some View {
-        VStack(alignment:.leading,spacing:14){
-            GroupTitle(L("Kurgu asistanı","Edit assistant"))
-            Text(L("Komut kuralları cihazda çalışır. Desteklenmeyen komutlar için varsa Apple’ın yerel dil modeli kullanılır.","Commands use local rules, with an optional on-device Apple language model for other requests.")).micro()
-            if !s.selection.isEmpty {Toggle(L("Revizyon yalnızca seçime","Revise selection only"),isOn:$selectionOnly)}
-            ForEach(Array(s.project.log.filter{$0.title.contains("Local rules") || $0.title.contains("Apple Intelligence")}.suffix(4))){entry in
-                Text(entry.title).font(.caption).frame(maxWidth:.infinity,alignment:.leading).padding(10).background(Color.iris.opacity(0.06),in:RoundedRectangle(cornerRadius:14))
+        VStack(alignment:.leading,spacing:13) {
+            GroupTitle(L("Kurgu asistanı","Edit assistant"),model.rawValue+"B")
+            Picker(L("İşlem","Action"),selection:$generation){
+                Text(L("Yeni plan","New edit")).tag(true)
+                Text(L("Revizyon","Revision")).tag(false)
+            }.pickerStyle(.segmented)
+            if !generation {
+                Toggle(L("Yalnızca seçilen klipler","Selected clips only"),isOn:$selectionOnly).disabled(s.selection.isEmpty)
+                Text(selectionOnly ? L("Görüntü seçimi kullanılır.","Uses selected video clips."):L("V1’de kilitli veya gruplu olmayan klipleri düzenler.","Revises ungrouped, unlocked clips on V1.")).micro()
+            }else{
+                Text(s.template.rawValue+" · "+number(s.target,0)+" s").micro()
             }
-            HStack(alignment:.bottom){
-                TextField(L("Ör. drop anında zoom ve flaş","Try zoom and flash on the drop"),text:$prompt,axis:.vertical)
-                    .lineLimit(1...5).onChange(of:prompt){_,_ in s.plan=nil}
-                RoundAction("arrow.up",L("Komutu çöz","Interpret")){s.request(prompt)}.disabled(prompt.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty)
-            }.padding(9).background(Color.secondary.opacity(0.065),in:RoundedRectangle(cornerRadius:21))
-            if let plan=s.plan {
-                Text(description(plan)).font(.subheadline)
-                Text(plan.engine).micro()
-                Primary(L("Planı uygula","Apply plan"),"checkmark"){s.direct(plan,onlySelection:selectionOnly,trimMusic:matchDuration,captionLanguage:captionLanguage)}
+            ForEach(Array(s.project.log.filter{$0.title.contains("Qwen")}.suffix(2))){entry in
+                Text(entry.title).font(.caption).frame(maxWidth:.infinity,alignment:.leading).padding(10)
+                    .background(Color.iris.opacity(0.06),in:RoundedRectangle(cornerRadius:14))
             }
-            if s.canUndo {Button(L("Son değişikliği geri al","Undo last change")){s.travel(true)}}
+            TextField(generation ? L("Ör. drop anında zoom ve flaş","Try zoom and flash on the drop"):L("Sarsıntıyı kaldır","Remove the shake"),text:$prompt,axis:.vertical)
+                .textFieldStyle(.plain).padding(15).lineLimit(2...5).background(Color.secondary.opacity(0.065),in:RoundedRectangle(cornerRadius:18))
+            if prompt.count>460 {Text("\(prompt.count) / 460").foregroundStyle(.red).font(.caption)}
+            Primary(generation ? L("Üç plan öner","Propose three edits"):L("Revizyon öner","Propose changes"),"sparkles"){
+                variant=0
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder),to:nil,from:nil,for:nil)
+                s.askModel(prompt,generate:generation,onlySelection:selectionOnly,keepSound:keepSound)
+            }.disabled(blocked)
+            if let ready=s.proposal {
+                proposalPanel(ready)
+            }else{
+                Text(L("Sen Uygula’ya dokunana kadar zaman çizelgesi değişmez.","The timeline stays unchanged until you tap Apply.")).micro()
+            }
+            if s.canUndo {Button(L("Son değişikliği geri al","Undo last change")){s.travel(true)}.font(.subheadline)}
         }.block()
+        .onChange(of:prompt){_,_ in s.proposal=nil}
+        .onChange(of:generation){_,_ in s.proposal=nil;variant=0}
+        .onChange(of:selectionOnly){_,_ in s.proposal=nil}
+        .onChange(of:s.template){_,_ in s.proposal=nil}
+        .onChange(of:s.target){_,_ in s.proposal=nil}
+        .onChange(of:keepSound){_,_ in s.proposal=nil}
+        .onChange(of:s.aiSources){_,_ in s.proposal=nil}
+        .onDisappear{if s.tray != .assistant {s.proposal=nil}}
+    }
+    @ViewBuilder func proposalPanel(_ p:LocalProposal)->some View{
+        VStack(alignment:.leading,spacing:12){
+            Label(p.model.title,systemImage:"checkmark.shield").font(.subheadline.bold()).foregroundStyle(Color.iris)
+            Text(p.plan.instruction).font(.callout)
+            if let options=p.report?.options,p.variants.indices.contains(variant),options.indices.contains(variant) {
+                Picker(L("Plan","Plan"),selection:$variant){
+                    ForEach(options.indices,id:\.self){i in Text(options[i].name).tag(i)}
+                }.pickerStyle(.segmented)
+                let cut=p.variants[variant],shots=options[variant].clips
+                let time=Double(shots.last?.end ?? 0)/Double(s.project.fps)
+                Text("\(shots.count) "+L("sahne","shots")+"  ·  "+number(time,1)+" s  ·  \(cut.speed)%").font(.subheadline.bold())
+                ScrollView(.horizontal,showsIndicators:false){
+                    HStack(spacing:7){
+                        ForEach(shots){c in
+                            if let m=s.project.source(c.asset) {
+                                VStack(alignment:.leading,spacing:4){
+                                    Thumb(url:s.depot.original(s.project.id,m),at:m.firstPTS+c.map.at(0.35))
+                                        .frame(width:85,height:67).clipShape(RoundedRectangle(cornerRadius:11))
+                                    Text(number(Double(c.frames)/Double(s.project.fps),1)+" s").font(.caption2.monospacedDigit())
+                                }.accessibilityLabel(m.label)
+                            }
+                        }
+                    }
+                }
+                let details=[cut.grade,cut.move,cut.transition.rawValue].map{titleOf($0)}
+                Text(details.joined(separator:" · ")).font(.subheadline)
+                if !cut.effects.isEmpty {
+                    let effects=cut.effects.map{titleOf($0)}.joined(separator:" + ")
+                    Text(effects+" · "+titleOf(cut.on)+" · \(cut.power)%").font(.subheadline)
+                    if (cut.on=="drop" || cut.on=="beat") && !shots.contains(where:{$0.tracks[cut.effects[0]] != nil}) {
+                        Text(L("Bu bölümde uygun vurgu yok. Ritim efekti uygulanmayacak.","No matching marker in this section. The timed effect will not be applied.")).micro()
+                    }
+                }
+                Text(L("V1’deki kilitsiz ve grupsuz sahneler değişecek. Kilitli sahneler korunur.","This replaces ungrouped unlocked shots on V1. Locked shots stay in place.")).micro()
+            }else{
+                Text(description(p.plan)).font(.subheadline)
+            }
+            HStack(spacing:12){
+                Button(L("Vazgeç","Discard")){s.proposal=nil}.buttonStyle(.glass)
+                Primary(L("Uygula","Apply"),"checkmark"){
+                    s.applyProposal(p,variant:p.plan.generate ? variant:0,trimMusic:matchDuration,captionLanguage:captionLanguage)
+                }
+            }
+        }.padding(13).background(Color.iris.opacity(0.055),in:RoundedRectangle(cornerRadius:20))
     }
     func description(_ p:Plan)->String{
         var parts=[String]()

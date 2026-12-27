@@ -27,7 +27,8 @@ enum ModelChecks {
             let copy=try proposal.projectCopy(movie,variant:idx,trimMusic:false)
             precondition(copy.clip(pin.id)==pin && copy.clip(audio)==before.clip(audio) && copy.choice==idx)
             precondition(copy.options[idx].clips.allSatisfy{$0.sound.mute && $0.trackSubject})
-            precondition(copy.options[idx].clips.first?.tracks["scale"] != nil)
+            let expectedTrack=cuts[idx].move=="tilt" ? "rotation":"scale"
+            precondition(copy.options[idx].clips.first?.tracks[expectedTrack]?.count==2)
         }
         precondition(movie==before)
         let result=try proposal.projectCopy(movie,variant:0,trimMusic:false)
