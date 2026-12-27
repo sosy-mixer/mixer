@@ -44,10 +44,10 @@ jobs:
           compression-level: 0
           retention-days: 14
       - name: Render and decode a synthetic movie with audio
-        if: always() && contains(github.event.head_commit.message, '[render]')
+        if: (success() || contains(github.event.head_commit.message, '[independent]')) && !cancelled() && contains(github.event.head_commit.message, '[render]')
         run: bash ci.sh render
       - name: Launch the app in iPhone Simulator
-        if: always() && contains(github.event.head_commit.message, '[simulator]')
+        if: success() && contains(github.event.head_commit.message, '[simulator]')
         timeout-minutes: 14
         run: bash Tests/simulator.sh
       - name: Store simulator evidence

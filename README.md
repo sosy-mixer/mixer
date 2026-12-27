@@ -37,4 +37,4 @@ bash build.sh
 
 **SosyEditAI.ipa** çıktısı Apple dağıtım sertifikasıyla imzalanmaz. ESign ile kurulum için iPhone'a uygun geçerli imza ve profil gerekir. Uygulama ve içerdiği **Pulse.appex** birlikte imzalanmalı. Uygulama kimliğini değiştirirsen uzantı kimliğinin ön eki de buna uymalıdır. Fiziksel iPhone kurulumu ve App Store dağıtımı bu dalda doğrulanmadı.
 
-Expo bağlı dalda yayın derlemesi başlatır. Yalnızca doğrulama amaçlı commit'ler `[skip eas]` taşır. GitHub kontrolünün başarılı olması veya Swift'in derlenmesi, Expo'nun IPA yayımladığı anlamına gelmez. Expo'da tamamlanmış işin **Artifacts → SosyEditAI** alanına bakılır.
+Expo bağlı dalda yayın derlemesi başlatır. Yalnızca doğrulama amaçlı commit'ler `[skip eas]` taşır. GitHub kontrolünün başarılı olması veya Swift'in derlenmesi, Expo'nun IPA yayımladığı anlamına gelmez. Son yapıda **SosyEditAI · iPhone arm64** sonucunun başarılı olduğunu kontrol et. İndirilecek dosya **Artifacts → SosyEditAI** içindeki **SosyEditAI.ipa** dosyasıdır. **XcodeResult** yalnızca hata özeti içerir.

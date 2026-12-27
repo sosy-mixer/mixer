@@ -168,6 +168,10 @@ struct SampleClock {
     let curve:[Key]
     let fixed:Bool
     let pitch:Bool
+    // Editor selections are half-open. Neither a WSOLA search nor an
+    // interpolation tap may inspect audio from the adjacent cut.
+    private let lowerSample:Int
+    private let upperSample:Int
     private let hop=960
     private var grain = -1
     private var g0=0.0,g1=0.0,d0=1.0,d1=1.0
@@ -175,6 +179,9 @@ struct SampleClock {
     let native:Bool
     init(_ clip:Clip,fps:Int) {
         length=clip.frames*mixRate/fps;curve=clip.map;pitch=clip.sound.preservePitch
+        let bounds=clip.map.map(\.v)
+        lowerSample=max(0,Int(ceil((bounds.min() ?? 0)*Double(mixRate)-1e-7)))
+        upperSample=max(0,Int(ceil((bounds.max() ?? 0)*Double(mixRate)-1e-7)))
         let a=curve.first?.v ?? 0,b=curve.last?.v ?? 0
         fixed=curve.allSatisfy{abs($0.v-a)<1e-8}
         native=curve.count==2 && curve[0].curve.type == .linear && abs(abs(b-a)*Double(mixRate)-Double(length))<1.01
@@ -202,7 +209,8 @@ struct SampleClock {
             for k in stride(from:-320,to:240,by:12) {
                 let a=Int(expected+Double(k)*d0)*2
                 let b=Int(goal+Double(delay)+Double(k)*d1)*2
-                if a<0 || b<0 || a>=pcm.count || b>=pcm.count {diff+=1;continue}
+                if a<2*lowerSample || b<2*lowerSample || a>=2*upperSample || b>=2*upperSample ||
+                    a>=pcm.count || b>=pcm.count {diff+=1;continue}
                 let z=Double(pcm[a]-pcm[b])
                 diff+=z*z
             }
@@ -212,15 +220,15 @@ struct SampleClock {
     }
     private func read(_ pos:Double,_ pcm:UnsafeBufferPointer<Float>)->(Float,Float) {
         let s=Int(floor(pos)),i=s*2
-        guard i>=0,i+1<pcm.count else{return (0,0)}
+        guard s>=lowerSample,s<upperSample,i+1<pcm.count else{return (0,0)}
         let u=Float(pos-Double(s))
-        if i+3>=pcm.count {return (pcm[i],pcm[i+1])}
+        if s+1>=upperSample || i+3>=pcm.count {return (pcm[i],pcm[i+1])}
         return (pcm[i]+(pcm[i+2]-pcm[i])*u,pcm[i+1]+(pcm[i+3]-pcm[i+1])*u)
     }
     mutating func stereo(_ i:Int,_ pcm:UnsafeBufferPointer<Float>)->(Float,Float) {
         if fixed {return (0,0)}
         if native {return read(origin+(curve[1].v>curve[0].v ? Double(i): -Double(i+1)),pcm)}
-        if !pitch {return read(position(i),pcm)}
+        if !pitch {return read(min(position(i),position(i+1)),pcm)}
         anchor(i,pcm)
         let k=i%hop,u=Float(k)/Float(hop)
         let mix=u*u*(3-2*u)

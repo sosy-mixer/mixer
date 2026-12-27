@@ -7,6 +7,30 @@ enum FeatureChecks {
         try layers()
         try reference()
         try measurement()
+        cutBoundaries()
+    }
+    static func cutBoundaries() {
+        let first=mixRate/4,last=3*mixRate/4
+        let beforeAfter=(0..<mixRate*2).map {i->Float in
+            i/2<first || i/2>=last ? 0.85:0
+        }
+        beforeAfter.withUnsafeBufferPointer{pcm in
+            for reversed in [true,false] {
+                let a=reversed ? 0.75:0.25,b=1-a
+                for frames in [8,15,26] {
+                    for pitch in [true,false] {
+                        var c=Clip(lane:UUID(),start:0,frames:frames,map:[Key(0,a),Key(1,b)])
+                        c.sound.preservePitch=pitch
+                        var clock=SampleClock(c,fps:30)
+                        for i in 0..<clock.length {
+                            let v=clock.stereo(i,pcm)
+                            precondition(v.0==0 && v.1==0,"Sound from outside the selected range")
+                        }
+                    }
+                }
+            }
+        }
+        print("PASS 12 trim isolation cases: reverse, variable speeds and pitch protection")
     }
     // Isolated test signal checking frequency preservation and noise suppression.
     static func measurement()throws {
