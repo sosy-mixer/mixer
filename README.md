@@ -4,6 +4,18 @@ iPhone için SwiftUI video editörü. Proje biçimi, medya dosyaları ve kurgu i
 
 [210 özellik ve sınırlar](FEATURES.md) · [Gerçek test çıktıları](TESTS.md) · [iPhone tasarım karşılaştırması](DESIGN.md) · [Expo iş akışı](.eas/workflows/sosyedit.yml) · [Paketleme](build.sh)
 
+## iOS paketi
+
+İmzalanmamış iPhone arm64 paketi · iOS 26 ve üzeri · **1.0 (6)** · [kaynak 421cd1ac2](https://github.com/sosy-mixer/mixer/tree/421cd1ac2103b4a8624e1a28912b30f576723e02)
+
+[Expo derlemesini aç](https://expo.dev/accounts/sosy11s-team/projects/sosy/workflows/01a2b924-4095-7205-b166-d384a73f3f91#job-01a2b924-42c4-7f0d-b975-c749d87fe4db) → **Artifacts** → **SosyEditAI** → **SosyEditAI.ipa**. Expo bağlantısı takım oturumu gerektirebilir. Expo’nun GitHub'a bildirdiği sonuç `Job has succeeded.` (2026-12-27 20:17:26 UTC).
+
+Bu iş [paketleme komutunu](https://github.com/sosy-mixer/mixer/blob/421cd1ac2103b4a8624e1a28912b30f576723e02/build.sh) çalıştırır. Ana uygulama ve Pulse uzantısının mimarisi, plist dosyaları, çalıştırılabilir adları, alt sistem sürümü ve ZIP bütünlüğü denetlenir. [İş akışında](https://github.com/sosy-mixer/mixer/blob/421cd1ac2103b4a8624e1a28912b30f576723e02/.eas/workflows/sosyedit.yml) boş paket kabul edilmez. Son adım IPA dosyasının yüklenmesidir.
+
+Ekran videosu veya özel medya paylaşılmadı. iPhone'a kurmak için geçerli bir profille ana uygulamayı ve içindeki **PlugIns/Pulse.appex** uzantısını ve **Frameworks/llama.framework** kitaplığını imzala. Bu pakette Apple dağıtım imzası yok. Fiziksel cihazda kurulum, akıcılık ve işlevlerin tamamı doğrulanmadı.
+
+
+
 ## İlk kurgu
 
 1. **Yeni proje** ile tuvali ve FPS değerini seç. Normal projede medya doğrudan zaman çizelgesine gider. **AI Kurgu** ile başlarsan videolar aday havuzuna alınır. Dikey kısa film için 9:16 ve 30 fps ile başlayabilirsin.
