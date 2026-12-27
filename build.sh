@@ -49,8 +49,9 @@ echo 'Building the Live Activity'
 compile -module-name SosyPulse -application-extension Shared.swift Pulse.swift -o "$W/Pulse"
 files=()
 for f in *.swift; do if [[ "$f" != Pulse.swift ]]; then files+=("$f"); fi; done
+source Runtime.sh iphoneos "$APP" arm64-apple-ios26.0
 echo "Building the editor from ${#files[@]} Swift files"
-compile -module-name SosyApp -O -whole-module-optimization -import-objc-header FrameCore.h "${files[@]}" -o "$APP/SosyEditAI"
+compile -module-name SosyApp -O -whole-module-optimization "${native_flags[@]}" "${files[@]}" -o "$APP/SosyEditAI"
 echo "Checking the bundle"
 test "$(xcrun lipo -archs "$APP/SosyEditAI")" = arm64
 test "$(xcrun lipo -archs "$W/Pulse")" = arm64
@@ -60,6 +61,11 @@ python3 - <<'VERIFY'
 import plistlib, zipfile, struct, hashlib
 with zipfile.ZipFile("SosyEditAI.ipa") as z:
  assert not z.testzip()
+ lib="Payload/SosyEditAI.app/Frameworks/llama.framework/"
+ assert struct.unpack("<II",z.read(lib+"llama")[:8])==(0xfeedfacf,0x0100000c)
+ assert plistlib.loads(z.read(lib+"Info.plist"))["CFBundleExecutable"]=="llama"
+ assert not any(n.lower().endswith(".gguf") for n in z.namelist())
+ print("PASS arm64 local inference framework included, no weights or user media")
  for path,exe in [("Payload/SosyEditAI.app/","SosyEditAI"),("Payload/SosyEditAI.app/PlugIns/Pulse.appex/","Pulse")]:
   pl=plistlib.loads(z.read(path+"Info.plist"))
   assert pl["CFBundleExecutable"]==exe and pl["MinimumOSVersion"]=="26.0"

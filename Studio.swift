@@ -60,7 +60,8 @@ struct CopiedTrack {
     @Published var proof:RenderProof?
     @Published var package:URL?
     @Published var srt:URL?
-    @Published var plan:Plan?
+    @Published var proposal:LocalProposal?
+    @Published var modelRevision=0
     @Published var documentRequest:DocumentRequest?
     @Published var engineReport=""
     @Published var warnings=""
@@ -145,7 +146,7 @@ struct CopiedTrack {
     }
     private func reset(){
         player.releaseAll();pendingScans=[];scans=[:];revisions=[];proof=nil;package=nil;srt=nil
-        selection=[];focus=nil;multiple=false;clipboard=nil;plan=nil;engineReport="";aiSources=[]
+        selection=[];focus=nil;multiple=false;clipboard=nil;proposal=nil;engineReport="";aiSources=[]
         undo=[];redo=[];canUndo=false;canRedo=false;lastTag="";lastClick = .distantPast;epoch+=1
     }
     func preview(_ position:Int?=nil){player.load(project,depot:depot,scans:scans,at:position)}
@@ -183,7 +184,7 @@ struct CopiedTrack {
             lastClick=now;lastTag=merge ?? ""
             if !combine {undo.append(old);undo=Array(undo.suffix(40))}
             redo=[];canUndo=true;canRedo=false
-            project=next;selected(next);epoch+=1
+            project=next;selected(next);epoch+=1;proposal=nil
             package=nil;srt=nil;proof=nil
             preview(next.lastFrame)
             return true
@@ -204,7 +205,7 @@ struct CopiedTrack {
             try depot.save(next,prior:old,note:back ? L("Geri al","Undo"):L("Yinele","Redo"))
             if back{undo.removeLast();redo.append(old)}else{redo.removeLast();undo.append(old)}
             canUndo = !undo.isEmpty;canRedo = !redo.isEmpty;lastTag="";project=next;epoch+=1
-            proof=nil;package=nil;srt=nil;plan=nil
+            proof=nil;package=nil;srt=nil;proposal=nil
             selected(next);if focus==nil {choose(next.at(next.lastFrame,.picture).first?.id)}
             let oldSources=Set(old.sources.map{$0.id})
             aiSources.formUnion(next.sources.filter{$0.kind == .video && !oldSources.contains($0.id)}.map{$0.id})

@@ -3,7 +3,7 @@ name: Sosy Edit AI · iPhone IPA
 on:
   push:
     branches: ['ios-sosy-edit-ai']
-    paths: ['*.swift', 'FrameCore.h', 'build.sh', '.eas/workflows/sosyedit.yml']
+    paths: ['*.swift', 'FrameCore.h', 'LocalEngine.*', 'NativeCore.h', 'Runtime.sh', 'build.sh', '.eas/workflows/sosyedit.yml']
   workflow_dispatch: {}
 
 defaults:

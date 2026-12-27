@@ -50,6 +50,7 @@ extension Studio {
                 }
                 voiceInstalled=VoiceModel.available(store);player.dropAudio()
             }
+        case .model(let model):installModel(model,source:first)
         case .subtitle:break
         default:
             run(L("İçe aktarılıyor","Importing")){ [self] sink in

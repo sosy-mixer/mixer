@@ -17,7 +17,9 @@ for n in llama ggml ggml-base; do
   if [[ ! -e "$lib/lib$n.so" ]]; then ln -s "$(find "$lib" -name "lib$n.so.*" | head -1)" "$lib/lib$n.so"; fi
 done
 export LD_LIBRARY_PATH="$lib:${LD_LIBRARY_PATH:-}"
-swiftc -swift-version 5 -D SOSY_LLAMA -parse-as-library -import-objc-header NativeCore.h Model.swift Timeline.swift Archive.swift Direction.swift SoundDesign.swift MotionStudy.swift FrameScan.swift AudioPulse.swift StyleTiming.swift Curation.swift Highlights.swift Planner.swift EditTiming.swift ModelSource.swift LocalBridge.swift Tests/RealModel.swift "$work/core.o" -L "$lib" -lllama -lggml -lggml-base -lstdc++ -o "$lib/real-model"
+sed 's/@main enum CheckTiming/enum CheckTiming/' Tests/CheckTiming.swift | sed '/static func main()/,$d' > "$work/CheckTiming.swift"
+echo '}' >> "$work/CheckTiming.swift"
+swiftc -swift-version 5 -D SOSY_LLAMA -parse-as-library -import-objc-header NativeCore.h Model.swift Timeline.swift Archive.swift Direction.swift SoundDesign.swift MotionStudy.swift FrameScan.swift AudioPulse.swift StyleTiming.swift Curation.swift Highlights.swift Planner.swift EditTiming.swift ModelSource.swift ModelTimeline.swift LocalBridge.swift Tests/RealModel.swift "$work/CheckTiming.swift" "$work/core.o" -L "$lib" -lllama -lggml -lggml-base -lstdc++ -o "$lib/real-model"
 echo "Fetching published Qwen3-4B-Instruct-2507 Q4_K_M weights into runner temporary storage."
 fetch 'https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf?download=true' "$work/weights.gguf" 3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597
 stdbuf -oL "$lib/real-model" "$work/weights.gguf"

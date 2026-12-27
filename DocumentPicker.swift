@@ -22,7 +22,7 @@ struct DocumentScope:ViewModifier {
     func body(content:Content)->some View {
         content.sheet(item:$s.documentRequest){request in
             SourcePicker(multiple:request.intent.multiple){urls in
-                guard s.documentRequest?.id==request.id else{return}
+                if let other=s.documentRequest,other.id != request.id {return}
                 s.documentRequest=nil
                 if !urls.isEmpty {s.loadURLs(urls,intent:request.intent)}
             }.ignoresSafeArea()

@@ -2,7 +2,7 @@ name: Sosy Edit AI • Native checks
 on:
   push:
     branches: [ios-sosy-edit-ai]
-    paths: ['**.swift','FrameCore.h','**.sh','Tests/**','.github/workflows/sosyedit.yml']
+    paths: ['**.swift','FrameCore.h','NativeCore.h','LocalEngine.*','**.sh','Tests/**','.github/workflows/sosyedit.yml']
   workflow_dispatch: {}
 permissions:
   contents: read

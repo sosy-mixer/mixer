@@ -37,7 +37,7 @@ struct LanguagePacket:Sendable {
 }
 
 struct ModelCut:Codable,Equatable {
-    let order:[Int]
+    var order:[Int]
     let speed:Int
     let beats:Int
     let effect:String

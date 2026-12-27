@@ -4,6 +4,7 @@ enum TestSuite {
         do {try block();preconditionFailure("Expected a rejection")}catch{}
     }
     static func run()throws {
+        try ModelChecks.exercise()
         try Regression.run()
         try FeatureChecks.exercise()
         let m=Source(kind:.video,label:"Fixture",name:UUID().uuidString+".mov",duration:12,sound:true)

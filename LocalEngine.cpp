@@ -1,6 +1,7 @@
 #include "LocalEngine.h"
 #include "llama.h"
 #include <memory>
+#include <atomic>
 #include <algorithm>
 #include <vector>
 #include <cstring>
@@ -15,7 +16,7 @@ struct Progress {
     void *user;
     sosy_progress call;
     int32_t stage=0, value=0;
-    bool cancelled=false;
+    std::atomic<bool> cancelled{false};
     bool tick(int32_t s,int32_t v) {
         stage=s;value=v;
         if (call && !cancelled) cancelled=call(user,stage,value)==0;
@@ -27,7 +28,7 @@ bool loadProgress(float x,void *data) {
 }
 bool stop(void *data) {
     auto p=static_cast<Progress*>(data);
-    return !p->tick(p->stage,p->value);
+    return p->cancelled.load(std::memory_order_relaxed);
 }
 void quiet(ggml_log_level,const char *,void *) {}
 std::once_flag started;
