@@ -6,7 +6,7 @@ import AVFoundation
 import UniformTypeIdentifiers
 
 enum Intent {
-    case media,video,photo,reference,voice,pack,font,cube,audio,relink(Source),subtitle,model(ModelSource)
+    case media,video,photo,reference,voice,pack,font,cube,audio,relink(Source),subtitle(String),model(ModelSource)
     var multiple:Bool {
         switch self {case .media,.video,.audio,.photo:return true;default:return false}
     }
@@ -51,7 +51,7 @@ extension Studio {
                 voiceInstalled=VoiceModel.available(store);player.dropAudio()
             }
         case .model(let model):installModel(model,source:first)
-        case .subtitle:break
+        case .subtitle(let locale):loadSRT(first,locale:locale)
         default:
             run(L("İçe aktarılıyor","Importing")){ [self] sink in
                 for (i,url) in list.enumerated(){
@@ -87,7 +87,7 @@ extension Studio {
         var selected:UUID?
         let previous=scans[m.id]
         scans[m.id]=imported.analysis
-        let asBin=autoStart || tray == .assistant
+        let asBin=tray == .assistant && m.kind == .video
         let success=edit(L("İçe aktar","Import")+" · "+label,{p in
             if let relink,let i=p.sources.firstIndex(where:{$0.id==relink.id}) {
                 guard !p.clips.contains(where:{$0.asset==relink.id && p.locked($0)}) else{throw Issue(L("Önce klibin kilidini kaldır","Unlock the clip first"))}

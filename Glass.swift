@@ -217,7 +217,11 @@ struct MediaButtons:View {
                 Spacer()
                 FileButton(.media){Label(L("Dosyalar","Files"),systemImage:"folder")}
             }.buttonStyle(.plain).font(.subheadline.weight(.medium)).foregroundStyle(Color.iris)
-            Text(L("Video ve ses ayrı izlere eklenir. MP3, M4A, WAV, AAC, FLAC veya bir videonun sesini seç.","Video and audio use separate tracks. Choose MP3, M4A, WAV, AAC, FLAC or the audio from a movie.")).micro()
+            if s.tray == .assistant {
+                Text(L("Video modelin kaynaklarına, müzik ayrı ses izine eklenir. Ses ekle ile bir videonun yalnızca sesini de seçebilirsin.","Video goes into the model’s source list. Music uses a separate audio track. Add audio also accepts the audio from a video.")).micro()
+            }else{
+                Text(L("Video ve ses ayrı izlere eklenir. MP3, M4A, WAV, AAC, FLAC veya bir videonun sesini seç.","Video and audio use separate tracks. Choose MP3, M4A, WAV, AAC, FLAC or the audio from a movie.")).micro()
+            }
         }
         .photosPicker(isPresented:$photos,selection:$picks,maxSelectionCount:60,selectionBehavior:.ordered,matching:images ? .images:.videos,preferredItemEncoding:.current)
         .onChange(of:picks){_,items in if !items.isEmpty {picks=[];s.loadPhotos(items)}}

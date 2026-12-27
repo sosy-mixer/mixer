@@ -95,19 +95,22 @@ enum ModelVault {
         if let space,space < model.bytes+128*1024*1024 {throw Issue(L("Yeterli boş alan yok. Gereken yaklaşık ","Not enough space. Required about ")+memory(model.bytes+128*1024*1024))}
         let part=root.appendingPathComponent(UUID().uuidString+".partial")
         defer{try? fm.removeItem(at:part)}
+        let scope=source?.startAccessingSecurityScopedResource() ?? false
+        defer{if scope{source?.stopAccessingSecurityScopedResource()}}
+        var writer:FileHandle?
+        defer{try? writer?.close()}
         if let source {
-            let scope=source.startAccessingSecurityScopedResource()
-            defer{if scope{source.stopAccessingSecurityScopedResource()}}
             let v=try source.resourceValues(forKeys:[.isRegularFileKey,.fileSizeKey,.isSymbolicLinkKey])
             guard v.isRegularFile==true,v.isSymbolicLink != true,abs(Int64(v.fileSize ?? 0)-model.bytes)<64_000_000 else {
                 throw Issue(L("Seçilen model dosyası yanlış. Gereken dosya ","Incorrect model file. Choose ")+model.file)
             }
-            try fm.copyItem(at:source,to:part)
+            guard fm.createFile(atPath:part.path,contents:nil) else{throw Issue(L("Geçici alan açılamadı.","Temporary storage unavailable."))}
+            writer=try FileHandle(forWritingTo:part)
         }else{
             try await ModelTransfer(model,part,progress).start()
         }
         try Task.checkCancellation()
-        let stream=try FileHandle(forReadingFrom:part)
+        let stream=try FileHandle(forReadingFrom:source ?? part)
         defer{try? stream.close()}
         var sha=SHA256(),done:Int64=0
         let message=L("Model doğrulanıyor","Verifying download")
@@ -115,9 +118,12 @@ enum ModelVault {
         while let bytes=try stream.read(upToCount:4*1024*1024),!bytes.isEmpty{
             try Task.checkCancellation()
             if done==0 && bytes.prefix(4) != Data("GGUF".utf8) {throw Issue(L("Dosya GGUF değil","This is not a GGUF file"))}
+            try writer?.write(contentsOf:bytes)
             sha.update(data:bytes);done+=Int64(bytes.count)
+            guard done<=model.bytes+64_000_000 else{throw Issue("Unexpected model size")}
             if done%(64*1024*1024)==0 {progress(base+(1-base)*Double(done)/Double(model.bytes),message)}
         }
+        try writer?.close();writer=nil
         let hash=sha.finalize().map{String(format:"%02x",$0)}.joined()
         guard hash==model.digest else {
             throw Issue(L("Dosyanın SHA-256 değeri eşleşmiyor. Model yüklenmedi.","SHA-256 mismatch. The model was not installed."))

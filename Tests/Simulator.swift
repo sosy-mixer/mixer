@@ -26,7 +26,7 @@ import CoreImage
         }
         throw Issue("Timed out waiting for the editor")
     }
-    static func throughPicker(_ s:Studio,_ intent:Intent,url:URL)async throws{
+    static func throughPicker(_ s:Studio,_ intent:Intent,url:URL,additional:[URL]=[])async throws{
         try await Task.sleep(nanoseconds:750_000_000)
         s.browse(intent)
         func picker(_ vc:UIViewController?)->UIDocumentPickerViewController?{
@@ -43,7 +43,7 @@ import CoreImage
                 guard p.allowsMultipleSelection==intent.multiple else {throw Issue("Picker multiplicity incorrect")}
                 try await Task.sleep(nanoseconds:700_000_000)
                 // Exercise the delegate using local disposable fixtures; no private APIs or fake touch events.
-                p.delegate?.documentPicker?(p,didPickDocumentsAt:[url])
+                p.delegate?.documentPicker?(p,didPickDocumentsAt:[url]+additional)
                 try await waitForStudio(s)
                 guard s.documentRequest==nil else{throw Issue("Picker did not return a URL")}
                 return
@@ -182,6 +182,34 @@ import CoreImage
             let before=try Data(contentsOf:url)
             let after=try Data(contentsOf:imported)
             guard before==after,path != imported,thumbnail.width>0 else{throw Issue("Proxy or original content changed")}
+            put("stage","AI-first project with multiple videos and a separate audio file")
+            s.close()
+            try await Task.sleep(nanoseconds:700_000_000)
+            s.create("Manual approval","Tests",.vertical,30,true)
+            guard s.tray == .assistant else{throw Issue("Expected AI sheet")}
+            let second=dir.appendingPathComponent("Second.mov")
+            try FileManager.default.copyItem(at:url,to:second)
+            try await throughPicker(s,.video,url:url,additional:[second])
+            guard s.aiSources.count==2,s.project.clips.isEmpty,s.project.options.isEmpty else{throw Issue("AI-first import recut the timeline")}
+            try await throughPicker(s,.audio,url:audio)
+            guard s.project.clips.count==1,s.role == .audio,s.project.rhythm.source==s.focus else{throw Issue("AI-first music did not stay on A1")}
+            let source0=s.project.sources[0]
+            let originalName=source0.name
+            s.loadURLs([second],intent:.relink(source0))
+            try await waitForStudio(s)
+            guard s.project.source(source0.id)?.name != originalName,s.project.sources.count==3,s.project.clips.count==1 else{throw Issue("Relinking replaced project structure")}
+            let still=dir.appendingPathComponent("Still.png")
+            guard let png=UIImage(cgImage:frame).pngData() else{throw Issue("Image conversion")}
+            try png.write(to:still)
+            s.show(.media)
+            s.loadURLs([still],intent:.photo)
+            try await waitForStudio(s)
+            guard s.project.sources.last?.kind == .photo,s.project.ordered(s.project.lanes[0].id).count==1 else{throw Issue("Still not imported in manual media sheet")}
+            s.loadURLs([url],intent:.reference)
+            try await waitForStudio(s)
+            guard let id=s.project.profile.reference,s.project.source(id)?.kind == .reference,s.scans[id]?.count==120,
+                  s.project.clips.allSatisfy({$0.asset != id}) else{throw Issue("Reference failed")}
+            put("extra","PASS AI-first multi-file delegate returns, no automatic timeline, independent A1, relink with stable ID, manual PNG and measured local reference excluded from edit")
             put("verified","PASS create, imported movie and PCM, thumbnail and proxy, real waveform, split, undo and redo, active keyframes, text, save and reopen, 120 frames, 3 plans, undo and redo alternate, render \(proof.width)x\(proof.height) \(proof.frames) frames and nonzero AAC")
         }catch{put("failed",String(describing:error)+" · "+error.localizedDescription)}
     }

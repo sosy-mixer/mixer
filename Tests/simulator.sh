@@ -50,7 +50,7 @@ xcrun simctl launch --stdout="$RUNNER_TEMP/UI.out" --stderr="$RUNNER_TEMP/UI.err
 show_log(){
   test ! -f "$doc/playback" || cat "$doc/playback"
   test ! -f "$doc/stage" || cat "$doc/stage"
-  for tag in import download localized revision; do test ! -f "$doc/$tag" || cat "$doc/$tag"; echo; done
+  for tag in import download localized revision extra; do test ! -f "$doc/$tag" || cat "$doc/$tag"; echo; done
   tail -c 1000 "$RUNNER_TEMP/UI.out" || true
   tail -c 2000 "$RUNNER_TEMP/UI.err" || true
 }
@@ -85,7 +85,7 @@ THUMB
 done
 echo "Testing offline AI, protected approval, render and proxy generation"
 reach verified 980
-for tag in import download localized revision; do test ! -f "$doc/$tag" || cat "$doc/$tag"; echo; done
+for tag in import download localized revision extra; do test ! -f "$doc/$tag" || cat "$doc/$tag"; echo; done
 echo
 cat "$doc/verified"
 echo

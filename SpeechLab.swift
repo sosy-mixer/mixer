@@ -131,7 +131,6 @@ struct CaptionsPanel:View{
     @EnvironmentObject var s:Studio
     @State private var locale=L("tr-TR","en-US")
     @State private var mute=true
-    @State private var importFile=false
     @State private var translation:TranslationSession.Configuration?
     @State private var translating=false
     @State private var done=0
@@ -148,7 +147,7 @@ struct CaptionsPanel:View{
             }.disabled(s.project.duration==0)
             Text(L("Yerel konuşma modeli gerekli. İçe aktarma ve tanıma, bu dilin kilitsiz satırlarını yeniler.","An on-device model is required. Import or recognition replaces unlocked lines for this language.")).micro()
             HStack{
-                Button{importFile=true}label:{Label(L("SRT al","Import SRT"),systemImage:"square.and.arrow.down")}
+                FileButton(.subtitle(locale)){Label(L("SRT al","Import SRT"),systemImage:"square.and.arrow.down")}
                 Button{ s.exportSRT(locale) }label:{Label(L("SRT ver","Export SRT"),systemImage:"square.and.arrow.up")}.disabled(captions.isEmpty)
             }.buttonStyle(.glass).font(.subheadline)
             if let url=s.srt {SaveFile(file:url)}
@@ -160,7 +159,6 @@ struct CaptionsPanel:View{
                 Text(L("Çeviri yeni bir dil katmanı oluşturur. Sözcük süreleri uydurulmaz. Gerekirse iOS dil paketini ister.","Translation uses a separate track with line timing. iOS may request a language pack.")).micro()
             }
         }.block().disabled(translating).interactiveDismissDisabled(translating)
-        .fileImporter(isPresented:$importFile,allowedContentTypes:[.data]){result in s.attempt{let u=try result.get();s.loadSRT(u,locale:locale)}}
         .confirmationDialog(L("Bu dilin satırları yenilensin mi?","Replace captions in this language?"),isPresented:$confirm){
             Button(L("Tanımayı başlat","Start transcription")){s.transcribe(locale,omitMusic:mute)}
         }

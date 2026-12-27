@@ -44,7 +44,8 @@ for entry in "$framework/"*.metallib "$framework/PrivacyInfo.xcprivacy"; do
 done
 if [[ -d "$framework/Resources" ]]; then ditto "$framework/Resources" "$dest/Resources"; fi
 cp ThirdParty/llama-MIT.txt "$app_dir/llama-MIT.txt"
-xcrun lipo -verify_arch "${triple%%-*}" "$dest/llama"
+# Apple lipo consumes every argument after -verify_arch as an architecture.
+xcrun lipo "$dest/llama" -verify_arch "${triple%%-*}"
 if [[ "$sdk" == "iphonesimulator" ]]; then
   codesign --force --sign - "$dest"
 fi

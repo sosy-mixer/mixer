@@ -80,6 +80,11 @@ enum PixelChecks {
             let pixels=bytes(first)
             let visible=stride(from:3,to:pixels.count,by:4).filter{pixels[$0]>200}.count
             if visible==0 || visible>=w*h {failed.append(type.rawValue+" alpha")}
+            if type == .circle {
+                var feathered=c
+                feathered.set("feather",0.8)
+                measure("mask soft edge",try fx.mask(colors.grade(one,feathered,0,lut:nil),clip:feathered,u:0),pixels)
+            }
             c.invert=true
             let second=try fx.mask(colors.grade(one,c,0,lut:nil),clip:c,u:0)
             measure(type.rawValue+" inverted",second,pixels)
@@ -99,6 +104,9 @@ enum PixelChecks {
             t.set(key,key=="stroke" ? 8:key=="shadow" ? 0:0.15)
             measure("type "+key,try type.draw(t,u:0.5,canvas:box),normal)
         }
+        var alternate=caption
+        alternate.words.family="Courier"
+        measure("selected font",try type.draw(alternate,u:0.5,canvas:box),normal)
         caption.words.gradient=true
         measure("type gradient",try type.draw(caption,u:0.5,canvas:box),normal)
         caption.words.gradient=false
@@ -111,6 +119,7 @@ enum PixelChecks {
         let initial=bytes(try type.draw(caption,u:0.2,canvas:box))
         measure("karaoke",try type.draw(caption,u:0.64,canvas:box),initial)
         if !failed.isEmpty {throw Issue("No measurable pixel response in "+failed.joined(separator:", "))}
+        print("PASS circular mask feather and alternate Core Text font both changed the rendered pixels")
         print("PASS pixel response for transform keys, 10 transitions, 15 FX, enhancement, color, cube, masks, 9 blend modes, Core Text and timed highlights")
     }
 }

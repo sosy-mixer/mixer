@@ -47,7 +47,12 @@ struct DirectorPanel:View {
             GroupTitle(L("Kaynaklar","Sources"),"\(s.aiSources.count) / \(videos.count)")
             MediaButtons()
             if let track=s.project.clip(s.project.rhythm.source) {
-                Label(track.label,systemImage:"waveform").font(.subheadline.weight(.medium)).lineLimit(1)
+                HStack {
+                    Image(systemName:"waveform").foregroundStyle(Color.iris)
+                    Text(track.label).lineLimit(1)
+                    Spacer()
+                    Text(s.project.row(track.lane)?.name ?? "").monospaced().foregroundStyle(.secondary)
+                }.font(.subheadline.weight(.medium))
             }
             if generation && !videos.isEmpty {
                 Toggle(L("Videonun kendi sesini koru","Keep original video sound"),isOn:$keepSound).font(.subheadline)
