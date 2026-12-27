@@ -12,15 +12,50 @@ defaults:
 
 jobs:
   iphone:
-    name: SosyEditAI arm64 IPA for ESign
+    name: Xcode report and IPA
     runs_on: macos-medium
     image: macos-tahoe-26.5-xcode-26.6
+    outputs:
+      summary: ${{ steps.compiler.outputs.summary }}
+      ready: ${{ steps.compiler.outputs.ready }}
     steps:
       - uses: eas/checkout
-      - name: Build and package SosyEditAI
-        run: bash build.sh
+      - id: compiler
+        name: Build and package SosyEditAI
+        run: |
+          set -eo pipefail
+          if bash build.sh 2>&1 | tee xcode.log && test -s SosyEditAI.ipa; then
+            set-output ready 'yes'
+            set-output summary 'arm64 package verified'
+          else
+            python3 Tests/xcode_summary.py < xcode.log > XcodeResult.txt
+            cat XcodeResult.txt
+            set-output ready 'no'
+            set-output summary "$(cat XcodeResult.txt)"
+          fi
       - uses: eas/upload_artifact
+        if: ${{ steps.compiler.outputs.ready == 'yes' }}
         with:
           type: other
           name: SosyEditAI
           path: SosyEditAI.ipa
+      - uses: eas/upload_artifact
+        if: ${{ steps.compiler.outputs.ready == 'no' }}
+        with:
+          type: other
+          name: XcodeResult
+          path: XcodeResult.txt
+  release:
+    name: 'IPA check · ${{ needs.iphone.outputs.summary }}'
+    needs: [iphone]
+    runs_on: linux-medium
+    env:
+      READY: ${{ needs.iphone.outputs.ready }}
+    steps:
+      - name: Require the validated and uploaded arm64 IPA
+        run: |
+          if [ "$READY" != yes ]; then
+            echo 'Xcode failed. See the first Swift error in the iPhone job.'
+            exit 1
+          fi
+          echo 'SosyEditAI.ipa verified and uploaded to the iPhone job.'

@@ -9,7 +9,7 @@ python3 - <<'PY'
 import plistlib,struct,zlib,math
 app="Payload/SosyEditAI.app"
 def info(name,path):
- d=dict(CFBundleIdentifier="com.sosymixer.sosyeditai"+("" if name=="SosyEditAI" else ".pulse"),CFBundleName=name,CFBundleDisplayName=name,CFBundleExecutable=name,CFBundlePackageType="APPL" if name=="SosyEditAI" else "XPC!",CFBundleVersion="2",CFBundleShortVersionString="1.0",MinimumOSVersion="26.0",UIDeviceFamily=[1],CFBundleSupportedPlatforms=["iPhoneOS"],CFBundleInfoDictionaryVersion="6.0")
+ d=dict(CFBundleIdentifier="com.sosymixer.sosyeditai"+("" if name=="SosyEditAI" else ".pulse"),CFBundleName=name,CFBundleDisplayName=name,CFBundleExecutable=name,CFBundlePackageType="APPL" if name=="SosyEditAI" else "XPC!",CFBundleVersion="3",CFBundleShortVersionString="1.0",MinimumOSVersion="26.0",UIDeviceFamily=[1],CFBundleSupportedPlatforms=["iPhoneOS"],CFBundleInfoDictionaryVersion="6.0")
  if name=="SosyEditAI":
   d.update(CFBundleDisplayName="Sosy Edit AI",NSPhotoLibraryAddUsageDescription="Save your rendered MP4 to Photos.",NSPhotoLibraryUsageDescription="Select your own clips and still photos to edit on this device.",UILaunchScreen={},CFBundleIconFiles=["Icon60"],CFBundleIcons={"CFBundlePrimaryIcon":{"CFBundleIconFiles":["Icon60"]}},NSSpeechRecognitionUsageDescription="Videodaki konuşmaları cihazda zamanlı altyazıya dönüştür.",NSSupportsLiveActivities=True,CADisableMinimumFrameDurationOnPhone=True,ITSAppUsesNonExemptEncryption=False,UIFileSharingEnabled=False,LSSupportsOpeningDocumentsInPlace=True,UISupportedInterfaceOrientations=["UIInterfaceOrientationPortrait","UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"])
  else:d["NSExtension"]={"NSExtensionPointIdentifier":"com.apple.widgetkit-extension"}
@@ -51,6 +51,7 @@ files=()
 for f in *.swift; do if [[ "$f" != Pulse.swift ]]; then files+=("$f"); fi; done
 echo "Building the editor from ${#files[@]} Swift files"
 compile -module-name SosyApp -O -whole-module-optimization -import-objc-header FrameCore.h "${files[@]}" -o "$APP/SosyEditAI"
+echo "Checking the bundle"
 test "$(xcrun lipo -archs "$APP/SosyEditAI")" = arm64
 test "$(xcrun lipo -archs "$W/Pulse")" = arm64
 plutil -lint "$APP/Info.plist" "$W/Info.plist"
