@@ -94,7 +94,7 @@ extension Studio {
         let asBin=autoStart || tray == .assistant
         let success=edit(L("İçe aktar","Import")+" · "+label,{p in
             if let relink,let i=p.sources.firstIndex(where:{$0.id==relink.id}) {
-                guard !p.clips.contains(where:{$0.asset==relink.id && p.locked($0)}) else{throw Issue(L("Önce klidin kilidini kaldır","Unlock the clip first"))}
+                guard !p.clips.contains(where:{$0.asset==relink.id && p.locked($0)}) else{throw Issue(L("Önce klibin kilidini kaldır","Unlock the clip first"))}
                 p.sources[i]=m
                 if let driving=p.clip(p.rhythm.source),driving.asset==m.id {p.setRhythm(driving)}
                 p.options=[];p.choice=nil

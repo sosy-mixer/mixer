@@ -1,0 +1,26 @@
+name: Sosy Edit AI · iPhone IPA
+
+on:
+  push:
+    branches: ['ios-sosy-edit-ai']
+    paths: ['*.swift', 'FrameCore.h', 'build.sh', '.eas/workflows/sosyedit.yml']
+  workflow_dispatch: {}
+
+defaults:
+  tools:
+    node: '24'
+
+jobs:
+  iphone:
+    name: SosyEditAI arm64 IPA for ESign
+    runs_on: macos-medium
+    image: macos-tahoe-26.5-xcode-26.6
+    steps:
+      - uses: eas/checkout
+      - name: Build and package SosyEditAI
+        run: bash build.sh
+      - uses: eas/upload_artifact
+        with:
+          type: other
+          name: SosyEditAI
+          path: SosyEditAI.ipa

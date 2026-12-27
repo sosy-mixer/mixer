@@ -70,10 +70,10 @@ struct CopiedTrack {
     @Published var voiceInstalled=VoiceModel.available(.device)
     @Published var useMaskTarget=false
     @Published var detent:PresentationDetent = .medium
-    @Published private(set) var canUndo=false
-    @Published private(set) var canRedo=false
-    private var undo=[MovieProject]()
-    private var redo=[MovieProject]()
+    @Published var canUndo=false
+    @Published var canRedo=false
+    var undo=[MovieProject]()
+    var redo=[MovieProject]()
     private var operation:Task<Void,Never>?
     private var token=UUID()
     private var pulse:Activity<BuildPulse>?
