@@ -6,6 +6,47 @@ enum FeatureChecks {
         try files()
         try layers()
         try reference()
+        try measurement()
+    }
+    // Isolated test signal checking frequency preservation and noise suppression.
+    static func measurement()throws {
+        var configuration=Sound()
+        configuration.noise=0.91
+        var strip=Dynamics(configuration)
+        var a=0.0,b=0.0,c=0.0,d=0.0
+        var state:UInt32=71821
+        var probe=[Float]()
+        for n in 0..<mixRate*2 {
+            state=state &* 1664525 &+ 1013904223
+            let noise=0.011*(Double(state)/Double(UInt32.max)-0.5)
+            let sine=0.19*sin(2*Double.pi*440*Double(n)/Double(mixRate))
+            let sample=noise+(n>=mixRate ? sine:0)
+            probe.append(Float(sine));probe.append(Float(sine))
+            let y=Double(strip.process(Float(sample),seconds:Double(n)/Double(mixRate),length:2))
+            if n>mixRate/2 && n<mixRate {a+=sample*sample;b+=y*y}
+            if n>mixRate+mixRate/4 {c+=sine*sine;d+=y*y}
+        }
+        precondition(b/a<0.43 && d/c>0.91 && d/c<1.08)
+        var clip=Clip(lane:UUID(),start:0,frames:30,map:[Key(0,0),Key(1,2)])
+        func measure(_ clip:Clip)->Int {
+            var clock=SampleClock(clip,fps:30)
+            var count=0,old:Float=0
+            probe.withUnsafeBufferPointer{ptr in
+                for n in 0..<mixRate{
+                    let pair=clock.stereo(n,ptr)
+                    precondition(pair.0==pair.1)
+                    if old<0 && pair.0>=0 {count+=1}
+                    old=pair.0
+                }
+            }
+            return count
+        }
+        let fixed=measure(clip)
+        clip.sound.preservePitch=false
+        let natural=measure(clip)
+        precondition(abs(fixed-440)<12 && abs(natural-880)<3)
+        let reduction=10*log10(b/a)
+        print("PASS 2x pitch test: protected \(fixed) and unprotected \(natural) cycles, stationary noise change \(reduction) dB, active probe power ratio \(d/c)")
     }
     static func files()throws {
         let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

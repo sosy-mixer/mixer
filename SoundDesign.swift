@@ -85,7 +85,50 @@ private struct Biquad {
         return out
     }
 }
+// The bands telescope back to the input at unity. Each follows the minimum
+// of recent short-window powers and releases gradually instead of muting pauses.
+private struct NoiseBand {
+    var energy=0.0,minimum=Double.infinity,previous=Double.infinity
+    var gain=1.0,target=1.0
+    mutating func filtered(_ x:Double,intensity:Double,boundary:Bool,roll:Bool)->Double {
+        energy+=x*x
+        if boundary {
+            let level=energy/480
+            energy=0
+            minimum=min(minimum,level)
+            let bed=min(0.00024,minimum,previous)
+            let fraction=min(1.0,1.22*bed/max(1e-13,level))
+            target=1.0-0.82*intensity*fraction
+            if roll {
+                previous=minimum;minimum=Double.infinity
+            }
+        }
+        // Let attacks through even before the next 10 ms analysis boundary.
+        let open=abs(x)>0.047 ? 1.0:target
+        gain+=(open-gain)*(open>gain ? 0.018:0.00062)
+        return x*gain
+    }
+}
+private struct AdaptiveDenoise {
+    static let factors=[160.0,630,2400,7200].map{1-exp(-2*Double.pi*$0/Double(mixRate))}
+    private var lp=[Double](repeating:0,count:4)
+    private var bands=[NoiseBand](repeating:NoiseBand(),count:5)
+    private var frames=0
+    mutating func process(_ sample:Double,_ intensity:Double)->Double {
+        frames+=1
+        let boundary=frames%480==0,roll=frames%24000==0
+        var last=0.0,output=0.0
+        for i in 0..<4 {
+            let current=lp[i]+Self.factors[i]*(sample-lp[i])
+            lp[i]=current
+            output+=bands[i].filtered(current-last,intensity:intensity,boundary:boundary,roll:roll)
+            last=current
+        }
+        return output+bands[4].filtered(sample-last,intensity:intensity,boundary:boundary,roll:roll)
+    }
+}
 struct Dynamics {
+    private var denoise=AdaptiveDenoise()
     static let centers:[Double]=[31.25,62.5,125,250,500,1000,2000,4000,8000,16000]
     private var filters=[Biquad]()
     private var envelope=0.0
@@ -104,15 +147,11 @@ struct Dynamics {
         limit=pow(10,min(0,settings.ceiling)/20)
     }
     mutating func process(_ sample:Float,seconds:Double,length:Double)->Float {
-        var x=Double(sample)*gain
+        let input=sample.isFinite ? Double(sample):0
+        var x=(config.noise>0 ? denoise.process(input,config.noise):input)*gain
         for i in filters.indices {x=filters[i].sample(x)}
         let magnitude=abs(x)
         envelope+=(magnitude-envelope)*(magnitude>envelope ? 0.015:0.00031)
-        if config.noise>0 {
-            let gate=0.001+0.035*config.noise
-            let u=(envelope/gate).clamped(0,1)
-            x*=u*u*(3-2*u)
-        }
         if config.compressor>0 && envelope>threshold {
             x*=pow(envelope/threshold,-config.compressor*0.88)*pow(1.42,config.compressor)
         }

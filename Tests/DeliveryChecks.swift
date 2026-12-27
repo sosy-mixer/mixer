@@ -72,12 +72,16 @@ import CoreImage
         var p=MovieProject(name:"Encoder integration")
         try depot.prepare(p.id)
         #if !SOSY_SMOKE
-        try PixelChecks.run(tmp)
+        var pixelFailure:Error?
+        do{try PixelChecks.run(tmp)}catch{print("Pixel checks failed: "+error.localizedDescription);pixelFailure=error}
         #endif
         let source=Source(kind:.video,label:"Chart",name:UUID().uuidString+".mov",duration:4)
         var track=Source(kind:.audio,label:"Measurement",name:UUID().uuidString+".caf",duration:4,sound:true)
         let url=depot.original(p.id,source)
         try await fixture(url);try audio(depot.original(p.id,track))
+        #if !SOSY_SMOKE
+        try MoreExportChecks.frames(url,context:renderingContext())
+        #endif
         _=try PCMStore.cache(&track,in:p.id,depot:depot,measure:true)
         guard track.peak>0.2,track.beats.count>=4,!track.bass.isEmpty else{throw Issue("Audio analysis failed")}
         print("PASS PCM import: \(track.beats.count) onsets • \(track.bass.count) bass peaks • \(track.bpm) BPM")
@@ -126,5 +130,9 @@ import CoreImage
         let measured=try AudioPulse.analyze(mp4)
         guard finalCount==p.duration,measured.windows.contains(where:{$0.v>0.01}) else{throw Issue("Silent output or progress mismatch")}
         print("PASS MP4 \(proof.width)x\(proof.height) \(proof.fps)fps \(proof.codec) frames=\(proof.frames) duration=\(proof.seconds) audio=AAC signal present kbps=\(proof.audioBitrate/1000)")
+        #if !SOSY_SMOKE
+        try await MoreExportChecks.run(restored,store:depot,scans:scans,temporary:tmp)
+        if let pixelFailure {throw pixelFailure}
+        #endif
     }
 }

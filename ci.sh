@@ -5,7 +5,7 @@ common=(Model.swift Timeline.swift Archive.swift Direction.swift SoundDesign.swi
 flags=(-swift-version 5 -parse-as-library -import-objc-header FrameCore.h)
 if [[ "$mode" == tests ]]; then
   swiftc -version
-  swiftc -frontend -parse *.swift
+  swiftc -frontend -parse *.swift Tests/*.swift
   swiftc "${flags[@]}" "${common[@]}" Tests/CheckTiming.swift Tests/CheckCuration.swift Tests/Regression.swift Tests/FeatureChecks.swift Tests/TestSuite.swift -o "$RUNNER_TEMP/checks"
   "$RUNNER_TEMP/checks"
   g++ -std=c++20 -I. Tests/Metrics.cpp -o "$RUNNER_TEMP/core"
@@ -22,7 +22,7 @@ elif [[ "$mode" == apple ]]; then
   "${CHECK[@]}" -module-name SosyEditor -import-objc-header FrameCore.h "${files[@]}"
   echo "PASS iPhone arm64 typecheck"
 elif [[ "$mode" == render ]]; then
-  xcrun --sdk macosx swiftc -target "$(uname -m)-apple-macosx15.0" -O -whole-module-optimization -suppress-warnings "${flags[@]}" "${common[@]}" SoundRender.swift FrameSource.swift CanvasFX.swift Grading.swift Typography.swift Renderer.swift Delivery.swift Tests/PixelChecks.swift Tests/DeliveryChecks.swift -o "$RUNNER_TEMP/render"
+  xcrun --sdk macosx swiftc -target "$(uname -m)-apple-macosx15.0" -O -whole-module-optimization -suppress-warnings "${flags[@]}" "${common[@]}" SoundRender.swift FrameSource.swift CanvasFX.swift Grading.swift Typography.swift Renderer.swift Delivery.swift Tests/PixelChecks.swift Tests/MoreExportChecks.swift Tests/DeliveryChecks.swift -o "$RUNNER_TEMP/render"
   "$RUNNER_TEMP/render"
 elif [[ "$mode" == scan ]]; then
   xcrun --sdk macosx swiftc -O -suppress-warnings "${flags[@]}" Model.swift FrameScan.swift AudioPulse.swift Tests/CheckFrames.swift -o "$RUNNER_TEMP/frames"

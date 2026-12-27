@@ -47,7 +47,7 @@ struct SoundPanel:View {
                 Measure(L("Bas güçlendirme","Bass boost"),s.sound(\.bass,0,L("Bas","Bass")))
                 Measure(L("Kompresör","Compressor"),s.sound(\.compressor,0,"Compressor"))
                 Measure(L("Sınırlayıcı","Limiter ceiling"),s.sound(\.ceiling,0,"Limiter"),-24...0,step:0.25,unit:" dB")
-                Measure(L("Gürültü kapısı","Noise gate"),s.sound(\.noise,0,L("Gürültü","Noise")))
+                Measure(L("Gürültü azaltma","Noise reduction"),s.sound(\.noise,0,L("Gürültü","Noise")))
                 Toggle(L("Tepe seviyesini normalleştir","Normalize source peak"),isOn:s.sound(\.normalize,false,L("Normalleştirme","Normalize")))
                 Toggle(L("Vokali ayır","Isolate vocals"),isOn:s.sound(\.iso,false,L("Vokal","Vocals"))).disabled(!s.voiceInstalled && !c.sound.iso)
                 if !s.voiceInstalled{MenuLine(L("Uygun Core ML modeli gerekli","Compatible Core ML model required"),"cpu"){s.show(.settings)}}
