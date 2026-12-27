@@ -34,17 +34,23 @@ ID=com.sosymixer.sosyeditai.verify
 X=$(xcrun simctl get_app_container "$DEVICE" "$ID" data)
 doc="$X/Documents"
 mkdir -p "$doc"
+verify=-VerifyExampleModel
+if [[ "${VERIFY_QWEN4B:-0}" == "1" ]]; then
+  verify=-VerifyQwen4B
+  echo "Testing the in-app 4B download path on a clean simulator."
+else
 echo "Installing isolated simulator test input. The shipping app does not include any weights."
 curl -fsSL --proto '=https' --retry 2 --connect-timeout 18 --max-time 210 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf?download=true' -o "$doc/test-model.gguf"
 echo "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db  $doc/test-model.gguf" | shasum -a 256 -c -
+fi
 echo 'Launching simulator verification'
 xcrun simctl ui "$DEVICE" appearance light || true
 xcrun simctl status_bar "$DEVICE" override --time '9:41' --batteryLevel 100 || true
-xcrun simctl launch --stdout="$RUNNER_TEMP/UI.out" --stderr="$RUNNER_TEMP/UI.err" "$DEVICE" "$ID" -SosyVerify -language tr -AppleLanguages '(tr)' -AppleLocale tr_TR
+xcrun simctl launch --stdout="$RUNNER_TEMP/UI.out" --stderr="$RUNNER_TEMP/UI.err" "$DEVICE" "$ID" -SosyVerify "$verify" -language tr -AppleLanguages '(tr)' -AppleLocale tr_TR
 show_log(){
   test ! -f "$doc/playback" || cat "$doc/playback"
   test ! -f "$doc/stage" || cat "$doc/stage"
-  test ! -f "$doc/import" || cat "$doc/import"
+  for tag in import download localized revision; do test ! -f "$doc/$tag" || cat "$doc/$tag"; echo; done
   tail -c 1000 "$RUNNER_TEMP/UI.out" || true
   tail -c 2000 "$RUNNER_TEMP/UI.err" || true
 }
@@ -78,11 +84,8 @@ THUMB
   touch "$doc/$shot-ok"
 done
 echo "Testing offline AI, protected approval, render and proxy generation"
-reach verified 540
-cat "$doc/import"
-echo
-cat "$doc/localized"
-echo
+reach verified 980
+for tag in import download localized revision; do test ! -f "$doc/$tag" || cat "$doc/$tag"; echo; done
 echo
 cat "$doc/verified"
 echo

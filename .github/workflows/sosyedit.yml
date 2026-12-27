@@ -61,7 +61,9 @@ jobs:
         run: bash ci.sh render
       - name: Launch the app in iPhone Simulator
         if: "!cancelled() && (success() || steps.package.outcome == 'success') && contains(github.event.head_commit.message, '[simulator]')"
-        timeout-minutes: 26
+        timeout-minutes: 32
+        env:
+          VERIFY_QWEN4B: ${{ contains(github.event.head_commit.message, '[iphone-model]') && '1' || '0' }}
         run: bash Tests/simulator.sh
       - name: Store simulator evidence
         if: always() && contains(github.event.head_commit.message, '[simulator]')

@@ -122,10 +122,20 @@ import CoreImage
             s.askModel("Bana agresif bir anime edit yap",generate:true,onlySelection:false,keepSound:true)
             guard s.proposal==nil,s.busy==nil,s.message != nil,s.project==original else{throw Issue("Missing model must not trigger an automatic edit")}
             s.message=nil
-            put("stage","validating separate test GGUF")
             s.show(.assistant)
-            try await throughPicker(s,.model(.tiny),url:dir.appendingPathComponent("test-model.gguf"))
-            guard ModelVault.installed(.tiny),s.modelChoice == .tiny else{throw Issue("Model import failed")}
+            let local:ModelSource=ProcessInfo.processInfo.arguments.contains("-VerifyQwen4B") ? .pro:.tiny
+            if local == .pro {
+                put("stage","downloading 4B through app URLSession, no user data in test")
+                s.installModel(.pro)
+                try await waitForStudio(s,max:2400)
+                guard ModelVault.installed(.pro),s.modelChoice == .pro else{throw Issue("On-device 4B download failed")}
+                put("download","PASS 4B via ModelVault and URLSession with SHA-256 validation. Size \(ModelVault.size(.pro)) bytes")
+            }else{
+                put("stage","validating test GGUF selected via Files")
+                try await throughPicker(s,.model(.tiny),url:dir.appendingPathComponent("test-model.gguf"))
+                guard ModelVault.installed(.tiny),s.modelChoice == .tiny else{throw Issue("Model import failed")}
+                put("download","PASS 0.5B GGUF via Files delegate with SHA-256. Size \(ModelVault.size(.tiny)) bytes")
+            }
             put("stage","measuring 120 frames + offline model inference")
             s.askModel("Bana agresif bir anime edit yap",generate:true,onlySelection:false,keepSound:true)
             try await waitForStudio(s)
@@ -133,7 +143,7 @@ import CoreImage
             put("stage","applying proposal")
             s.applyProposal(draft,variant:0,trimMusic:true)
             try await waitForStudio(s)
-            put("localized","PASS default 4B, no model blocked, test GGUF via Files delegate with SHA-256, actual Qwen2.5 0.5B simulator inference, pending plan left document intact before Apply")
+            put("localized","PASS default 4B, no model blocked, \(local.title) simulator inference on 120 frames and local audio. Proposals left timeline unchanged before approval.")
             put("stage","alternate cut + AAC render")
             guard s.project.options.count==3,let src=item.asset,s.scans[src]?.count==120 else{throw Issue("Direction or frame count failed")}
             s.option(1,trimMusic:true)
@@ -142,6 +152,25 @@ import CoreImage
             guard s.project.choice==0 else{throw Issue("Undo edit variant failed")}
             s.travel(false)
             guard s.project.choice==1 else{throw Issue("Redo edit variant failed")}
+            if local == .pro {
+                guard let first=s.project.ordered(s.project.lanes[0].id).first else{throw Issue("Missing approved clip")}
+                s.choose(first.id)
+                s.alter("Set test motion"){$0.set("shake",0.6)}
+                let measured=s.project
+                put("stage","Qwen3 4B Turkish revision")
+                s.askModel("Sarsıntıyı kaldır",generate:false,onlySelection:true,keepSound:true)
+                try await waitForStudio(s)
+                guard let r=s.proposal,r.plan.remove==["shake"],r.selection==[first.id],s.project==measured else{throw Issue("Revision drift before confirmation")}
+                s.applyProposal(r,variant:0,trimMusic:false)
+                try await waitForStudio(s)
+                guard s.project.clip(first.id)?.get("shake")==0,
+                      s.project.clips.filter({$0.id != first.id})==measured.clips.filter({$0.id != first.id}) else{throw Issue("Revision scope leak")}
+                s.travel(true)
+                guard s.project.clip(first.id)?.get("shake")==0.6 else{throw Issue("Undo local revision")}
+                s.travel(false)
+                put("revision","PASS actual local 4B prompt revised only the selected clip and was reversible")
+            }
+            put("stage","encoding output")
             s.broadcast(OutputSpec(edge:720,mbps:6))
             try await waitForStudio(s)
             guard let proof=s.proof,proof.frames==s.project.duration,proof.soundExpected else{throw Issue("No video or sound")}
