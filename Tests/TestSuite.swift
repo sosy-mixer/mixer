@@ -5,6 +5,7 @@ enum TestSuite {
     }
     static func run()throws {
         try Regression.run()
+        try FeatureChecks.exercise()
         let m=Source(kind:.video,label:"Fixture",name:UUID().uuidString+".mov",duration:12,sound:true)
         var p=MovieProject(name:"Studio")
         p.sources=[m]

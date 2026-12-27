@@ -6,7 +6,7 @@ flags=(-swift-version 5 -parse-as-library -import-objc-header FrameCore.h)
 if [[ "$mode" == tests ]]; then
   swiftc -version
   swiftc -frontend -parse *.swift
-  swiftc "${flags[@]}" "${common[@]}" Tests/CheckTiming.swift Tests/CheckCuration.swift Tests/Regression.swift Tests/TestSuite.swift -o "$RUNNER_TEMP/checks"
+  swiftc "${flags[@]}" "${common[@]}" Tests/CheckTiming.swift Tests/CheckCuration.swift Tests/Regression.swift Tests/FeatureChecks.swift Tests/TestSuite.swift -o "$RUNNER_TEMP/checks"
   "$RUNNER_TEMP/checks"
   g++ -std=c++20 -I. Tests/Metrics.cpp -o "$RUNNER_TEMP/core"
   "$RUNNER_TEMP/core"

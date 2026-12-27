@@ -1,0 +1,134 @@
+import Foundation
+
+// These checks target the editable model and measurements. No UI or ML result is simulated.
+enum FeatureChecks {
+    static func exercise()throws {
+        try files()
+        try layers()
+        try reference()
+    }
+    static func files()throws {
+        let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer {try? FileManager.default.removeItem(at:root)}
+        let db=Depot(root:root.appendingPathComponent("projects"),cache:root.appendingPathComponent("cache"))
+        var p=MovieProject(name:"First")
+        try db.save(p)
+        let old=p
+        p.name="Second";p.folder="Amaç"
+        var m=Source(kind:.photo,label:"Chart",name:UUID().uuidString+".png",duration:3)
+        m.favorite=true;p.sources=[m]
+        _=try p.place(m.id)
+        let bytes=Data(repeating:42,count:64*1024)
+        try bytes.write(to:db.original(p.id,m))
+        try db.save(p,prior:old,note:"Rename")
+        let q=try db.read(p.id)
+        let h=try db.history(p.id)
+        precondition(q.name=="Second" && q.folder=="Amaç" && q.sources[0].favorite && q.duration==90 && h[0].project.name=="First")
+        let copy=try db.duplicate(q.id)
+        let cards=try db.list()
+        precondition(cards.count==2 && cards.allSatisfy{$0.folder=="Amaç"})
+        TestSuite.assertThrows{try db.emptyTrash(q.id)}
+        try bytes.write(to:db.scratch(q.id,m,"thumb"))
+        precondition(db.bytes(db.temp(q.id))==Int64(bytes.count))
+        try db.flush(q.id)
+        precondition(db.bytes(db.temp(q.id))==0 && db.bytes(db.dir(q.id))>Int64(bytes.count))
+        let original=try Data(contentsOf:db.original(q.id,m))
+        precondition(original==bytes)
+        try db.trash(copy.id,deleted:true)
+        try db.emptyTrash(copy.id)
+        let retained=try db.list()
+        precondition(retained.count==1 && retained[0].id==q.id)
+        print("PASS project list, rename and folder, automatic revision, favorite, cache byte count and purge without modifying source")
+    }
+    static func layers()throws {
+        var p=MovieProject(name:"Studio")
+        let a=Source(kind:.video,label:"A",name:UUID().uuidString+".mov",duration:2,sound:true)
+        let b=Source(kind:.video,label:"B",name:UUID().uuidString+".mov",duration:4,sound:true)
+        let music=Source(kind:.audio,label:"Pulses",name:UUID().uuidString+".caf",duration:4,sound:true)
+        p.sources=[a,b,music]
+        let first=try p.place(a.id)
+        let second=try p.place(b.id,at:7,overlay:true)
+        _=try p.place(music.id)
+        _=try p.place(a.id,at:12,overlay:true)
+        let snd=try p.place(music.id,at:0,overlay:true)
+        var grade=Clip(lane:p.room(.effect,start:2,end:48),start:2,frames:46)
+        grade.set("exposure",0.2)
+        p.clips.append(grade)
+        try p.check()
+        precondition(p.at(12,.picture).count==3 && p.at(12,.audio).count==2 && p.at(12,.effect).first?.get("exposure")==0.2)
+        precondition(p.clip(second)!.fit && p.clip(second)!.get("scale")==0.4)
+        let offset=try p.projected(.move([second,snd],8))
+        precondition(offset.clip(second)?.start==15 && offset.clip(snd)?.start==8)
+        let grouped=try p.projected(.group([second,snd],true))
+        let moved=try grouped.projected(.move([snd],8))
+        precondition(moved.clip(second)?.start==15 && moved.clip(snd)?.start==8)
+        let replaced=try p.projected(.replace(first,b.id))
+        precondition(replaced.clip(first)?.asset==b.id && replaced.clip(first)?.frames==60 && replaced.clip(first)!.map[1].v==2)
+        p.rhythm.beats=[33,77]
+        precondition(p.snapped(32,except:[],threshold:2)==33)
+        precondition(p.snapped(58,except:[],threshold:2)==60)
+        try p.perform(.velocity(first,[Key(0,0),Key(0.25,0.9),Key(0.75,1.2),Key(1,2)]))
+        precondition(abs(p.clip(first)!.time(15)-0.9)<0.00001 && abs(p.clip(first)!.time(30)-1.05)<0.00001)
+        for name in Param.motion+Param.fx {
+            try p.change(first){c in c.set(name,Param.initial(name),0,Curve(type:.easeIn));c.set(name,0.77,1)}
+        }
+        let curve=Curve(type:.easeIn),back=Curve(type:.easeOut)
+        precondition(curve.value(0.4)<0.4 && back.value(0.4)>0.4)
+        let orig=p.clip(first)!
+        for name in Param.motion+Param.fx {
+            let delta=orig.get(name,0.55)-Param.initial(name)
+            precondition(abs(delta)>0.00001)
+        }
+        try p.change(second){$0.tracks["rotation"]=orig.tracks["rotation"]}
+        precondition(p.clip(second)!.get("rotation",0.55)==orig.get("rotation",0.55))
+        try p.check()
+        let words=[CaptionCue(start:0,end:1,text:"Bir"),CaptionCue(start:1,end:1.5,text:"İki")]
+        try p.captions(words,locale:"tr-TR",karaoke:false)
+        try p.captions(words,locale:"en-US",karaoke:false)
+        precondition(p.at(0,.text).count==2 && p.subtitleList("tr-TR").count==2)
+        let token=p.clips.last!.id
+        try p.change(token){$0.words.string="Changed";$0.frames=12;$0.words.motion = .kinetic}
+        let adjusted=p.subtitleList("en-US")
+        precondition(adjusted.last?.text=="Changed" && adjusted.last?.end==1.4)
+        try p.check()
+        print("PASS stacked visual, audio and grading layers, PiP, snap, group movement, replace, velocity, all animated motion and FX keys, easing and two subtitle tracks")
+    }
+    static func reference()throws {
+        var frames=[SamplePoint]()
+        for n in 0..<120 {
+            var m=AFMetrics()
+            m.luma=0.43;m.sharpness=n<10 ? 0:0.25
+            m.energy=n%60<40 ? 0.2:0.87;m.contrast=0.32
+            m.zoom=n<60 ? 0.001: -0.0008
+            m.dx=n%2==0 ? 0.03: -0.03
+            let f=SamplePoint(t:Double(n)/60,m:m,cut:n==60,x:0.4,y:0.48,boxHeight:0.36,
+                              textY:n%2==0 ? 0.25:0.43,saliencyOK:true,textOK:true)
+            frames.append(f)
+        }
+        let raw=Footage(url:URL(fileURLWithPath:"/tmp/probe.mov"),origin:0,length:2,expected:120,points:frames,
+            beats:[1],cuts:[1],visionFrames:120,textFrames:120,detectedText:120,flashes:0,zooms:70,shakes:14,blur:4,
+            glow:3,beatMatches:1,contrast:0.3,color:0.27,warmth:0.08,energy:0.37)
+        let data=try JSONEncoder().encode(raw)
+        let cached=try JSONDecoder().decode(Footage.self,from:data)
+        precondition(cached.count==120 && cached.point(1).cut && cached.point(0.24).value>cached.point(0.01).value)
+        let profile=Profile.estimate(cached)
+        precondition(profile.join == .zoom && profile.text == .kinetic && profile.beatAgreement==1)
+        precondition(profile.zoom.count==2 && profile.zoom[0]>0.04 && profile.zoom[1] < -0.04)
+        precondition(profile.tone>1.1 && profile.saturation>1.06 && profile.warmth>0.02)
+        precondition(profile.shakes.count>2 && profile.speed.count==8)
+        let asset=Source(kind:.video,label:"Input",name:UUID().uuidString+".mov",duration:8)
+        let reference=Source(kind:.reference,label:"Reference",name:UUID().uuidString+".mov",duration:2)
+        var p=MovieProject(name:"References")
+        p.sources=[asset,reference];p.profile=profile;p.profile.reference=reference.id
+        p.profile.tone=1.23;p.profile.join = .spin
+        let motion=CheckTiming.clip("clip",duration:8,changes:[1,2,3,4,5,6,7],flash: -1)
+        let report=try Montage.generate(p,inputs:[asset.id:motion,reference.id:cached],style:.emotional,seconds:2)
+        precondition(report.options.count==3 && report.options.flatMap{$0.clips}.allSatisfy{$0.asset==asset.id})
+        let first=report.options[0].clips.first!
+        precondition(first.trackSubject && first.get("contrast")==1.23)
+        precondition(report.options[0].clips.count>1 && report.options[0].clips[1].transition.kind == .spin)
+        try p.apply(Plan(instruction:"New edit",generate:true,style:.emotional),selected:[],edits:report)
+        try p.check()
+        print("PASS cached 120 time-stamped measurements, sharpness, zoom, shake, color, text motion and beat estimates, profile overrides and reference exclusion")
+    }
+}
