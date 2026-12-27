@@ -49,7 +49,7 @@ struct Curve: Codable, Equatable {
     func parameter(_ u:Double)->Double {
         let (a,b)=controls
         var lo=0.0,hi=1.0
-        for _ in 0..<20 {
+        for _ in 0..<32 {
             let t=(lo+hi)*0.5, r=1-t
             let x=3*r*r*t*a.x + 3*r*t*t*b.x + t*t*t
             if x<u {lo=t} else {hi=t}

@@ -150,8 +150,16 @@ extension MovieProject {
                 let old=c.map
                 guard old.count>1 else{throw Issue("Select a media clip")}
                 c.map=old.indices.reversed().map{i in
-                    let (a,b)=old[max(0,i-1)].curve.controls
-                    return Key(1-old[i].u,old[i].v,Curve(type:.bezier,a:XY(1-b.x,1-b.y),b:XY(1-a.x,1-a.y)))
+                    let rule=old[max(0,i-1)].curve
+                    let (a,b)=rule.controls
+                    let flipped:Curve
+                    switch rule.type{
+                    case .linear,.smooth:flipped=rule
+                    case .easeIn:flipped=Curve(type:.easeOut)
+                    case .easeOut:flipped=Curve(type:.easeIn)
+                    case .bezier:flipped=Curve(type:.bezier,a:XY(1-b.x,1-b.y),b:XY(1-a.x,1-a.y))
+                    }
+                    return Key(1-old[i].u,old[i].v,flipped)
                 }
             }
         case let .hold(id,t,n):
