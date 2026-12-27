@@ -1,6 +1,6 @@
 # Sosy Edit AI · 210 özellik için doğrulama raporu
 
-[İncelenen kaynak](https://github.com/sosy-mixer/mixer/tree/e793701d65f82ad0c09acf807f0ac40a1bc37312) · iPhone · iOS 26 ve sonrası
+[İncelenen kaynak](https://github.com/sosy-mixer/mixer/tree/3dacbfbfbddc46e7dd6d44d020433c704a51e78d) · iPhone · iOS 26 ve sonrası
 
 Her satır bir ürün gereksinimi. Bir veri modeli veya işlem testi, ilgili ekranın ve fiziksel iPhone davranışının sınandığı anlamına gelmez. **210 özelliğin tamamının çalıştığı doğrulanmadı.**
 
@@ -11,7 +11,7 @@ Her satır bir ürün gereksinimi. Bir veri modeli veya işlem testi, ilgili ekr
 | Uygulaması bekliyor | 0 |
 | Toplam | 210 |
 
-**111** satır için en az bir hedefli test veya bileşen kanıtı var. **99** satırda hedefli doğrulama bekliyor. Test sayısı kaynak durumundan ayrı tutuldu.
+**112** satır için en az bir hedefli test veya bileşen kanıtı var. **98** satırda hedefli doğrulama bekliyor. Test sayısı kaynak durumundan ayrı tutuldu.
 
 - **Uygulandı** ifadesi kaynağın ve çağrıldığı yolun mevcut olduğunu belirtir. Cihaz kabulü ayrıca yapılmalıdır.
 - **Kısmi** sınırlı bir uygulamayı, **Koşullu** izin, model veya donanım bağımlılığını gösterir.
@@ -19,7 +19,7 @@ Her satır bir ürün gereksinimi. Bir veri modeli veya işlem testi, ilgili ekr
 
 ## Doğrulama kayıtları
 
-- **L** [Swift ve C++ test çıktıları](https://github.com/sosy-mixer/mixer/actions/runs/52157972454). Zaman çizelgesi, proje dosyaları, ses örnekleri ve kurgu planı doğrulandı. Görsel kalite veya etkileşim testi bu grupta yok.
+- **L** [Swift ve C++ test çıktıları](https://github.com/sosy-mixer/mixer/actions/runs/52159451026). Zaman çizelgesi, proje dosyaları, ses örnekleri ve kurgu planı doğrulandı. Görsel kalite veya etkileşim testi bu grupta yok.
 - **F** [1.800 kare](Tests/AllFrames.py), [değişken hız](Tests/VariableRate.py) ve [piksel ölçümleri](Tests/Metrics.cpp). FFmpeg + C++ ile çekirdek algoritmanın sentetik H.264 testi.
 - **A** [Apple video okuma testi](https://github.com/sosy-mixer/mixer/actions/runs/52152487349). Xcode 26.6 ve AVAssetReader ile 207 örnek. Cihaz testi yapılmadı.
 - [Test kayıtları ve kapsam](TESTS.md). **L** işaretli kurgu ve referans testlerinde yerel örnek sinyaller ve ölçüm dizileri kullanıldı. Bu sonuçlar model doğruluğu ya da cihaz performansı ölçümü değildir.
@@ -334,7 +334,7 @@ Fiziksel iPhone, sertifika, Photos izinleri, termal dayanım ve ProMotion için 
 
 ## 19. Kadraj ve iyileştirme
 
-[Model.swift](Model.swift) · [Renderer.swift](Renderer.swift) · [CanvasFX.swift](CanvasFX.swift) · [Keys.swift](Keys.swift)
+[Model.swift](Model.swift) · [MotionStudy.swift](MotionStudy.swift) · [Renderer.swift](Renderer.swift) · [CanvasFX.swift](CanvasFX.swift) · [Keys.swift](Keys.swift)
 
 | # | Özellik | Kaynak durumu | Test kanıtı | Kapsam ve sınır |
 |---:|---|---|---|---|
@@ -343,7 +343,7 @@ Fiziksel iPhone, sertifika, Photos izinleri, termal dayanım ve ProMotion için 
 | 183 | 1:1 | Uygulandı | L | Kare tuval |
 | 184 | 4:5 | Uygulandı | L | Dikey gönderi |
 | 185 | Özne merkezleme | Uygulandı | Bekliyor | Yumuşatılmış odak yolu |
-| 186 | Stabilizasyon | Kısmi | Bekliyor | Sınırlı hareket telafisi ve hafif kırpma |
+| 186 | Stabilizasyon | Kısmi | L | Kare süreleriyle ağırlıklandırılmış doğrusal hareket ölçümü. Kesme ve parlama sınırları, kırpma ve sabit kenar payları hesaba katılır. Dönme telafisi yok |
 | 187 | Keskinleştirme | Kısmi | Bekliyor | Sınırlı parlaklık keskinliği |
 | 188 | Görüntü gürültüsü | Uygulandı | Bekliyor | Core Image gürültü azaltma |
 | 189 | Upscale | Kısmi | Bekliyor | Lanczos ölçekleme ve hafif ayrıntı. Üretken çözünürlük modeli kullanılmaz |

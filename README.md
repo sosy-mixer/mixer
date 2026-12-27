@@ -2,7 +2,7 @@
 
 iPhone için SwiftUI video editörü. Proje biçimi, medya dosyaları ve kurgu işlemleri cihazda kalır. Bu dalın hedefi iOS 26 ve sonrası, arm64. Editörün çalışması Expo Go gerektirmez. Expo burada Mac üzerinde uygulama paketini oluşturan derleme hizmetidir.
 
-[210 özellik ve sınırlar](FEATURES.md) · [Gerçek test çıktıları](TESTS.md) · [Expo iş akışı](.eas/workflows/sosyedit.yml) · [Paketleme](build.sh)
+[210 özellik ve sınırlar](FEATURES.md) · [Gerçek test çıktıları](TESTS.md) · [iPhone tasarım karşılaştırması](DESIGN.md) · [Expo iş akışı](.eas/workflows/sosyedit.yml) · [Paketleme](build.sh)
 
 ## İlk kurgu
 

@@ -1,12 +1,12 @@
 # Sosy Edit AI · doğrulama kayıtları
 
-[Özellik tablosu](FEATURES.md) · [Kaynak ağacı](https://github.com/sosy-mixer/mixer/tree/e793701d65f82ad0c09acf807f0ac40a1bc37312)
+[Özellik tablosu](FEATURES.md) · [Kaynak ağacı](https://github.com/sosy-mixer/mixer/tree/3dacbfbfbddc46e7dd6d44d020433c704a51e78d)
 
 Uygulama, simülatör, bilgisayar ve fiziksel iPhone sonuçları ayrı değerlendirilir. Ölçümlerde kişisel medya yok. Sinyaller, test desenleri ve sahne ölçümleri test sırasında üretilir. Tek bir test satırı birden çok özelliği, bir özellik de birden çok test grubunu kapsayabilir.
 
 ## Zaman çizelgesi, ses ve kurgu
 
-[Swift ve C++ işi](https://github.com/sosy-mixer/mixer/actions/runs/52157972454/job/161283960576) · e793701d65. Çıktının PASS satırları aşağıda. İlgili komut `bash ci.sh tests`. `RUNNER_TEMP` yazılabilir geçici bir dizin olmalı.
+[Swift ve C++ işi](https://github.com/sosy-mixer/mixer/actions/runs/52159451026/job/161288694538) · 3dacbfbfbd. Çıktının PASS satırları aşağıda. İlgili komut `bash ci.sh tests`. `RUNNER_TEMP` yazılabilir geçici bir dizin olmalı.
 
 Bu işte tüm Swift dosyaları ayrıştırılıyor. Apple arayüzleri ve kodlayıcıları Linux'ta derlenmiyor. [Özellik testleri](Tests/FeatureChecks.swift), [regresyonlar](Tests/Regression.swift), [zamanlama](Tests/CheckTiming.swift), [kurgu](Tests/CheckCuration.swift), [model](Tests/TestSuite.swift) ve [C++](Tests/Metrics.cpp) gerçek işlem kodunu çağırıyor. Referans profili için ölçüm dizileri oluşturuluyor. Örneğin bir kutunun hareketinden metin animasyonu tahmini denetleniyor. Bu deney Vision'ın gerçek videolardaki tanıma başarısını ölçmüyor.
 
@@ -23,6 +23,9 @@ PASS project list, rename and folder, automatic revision, favorite, cache byte c
 PASS stacked visual, audio and grading layers, PiP, snap, group movement, replace, velocity, all animated motion and FX keys, easing and two subtitle tracks
 PASS cached 120 time-stamped measurements, sharpness, zoom, shake, color, text motion and beat estimates, profile overrides and reference exclusion
 PASS 2x pitch test: protected 439 and unprotected 879 cycles, stationary noise change -10.65165637204959 dB, active probe power ratio 0.9804791019508567
+PASS 12 trim isolation cases: reverse, variable speeds and pitch protection
+PASS VFR constant pan at 120 frame positions, cut and flash boundaries, corrected jitter ratio 0.0010478514354444195
+PASS 16 canvas, fit and crop combinations, stabilized feature projection and matte coverage
 PASS integer timeline: split, Bezier continuity, ripple, roll, slip, slide, reorder, group, lock, reverse, hold, extract, canvas and FPS
 PASS word timings, SRT, 10 templates x 3 variants, exact Turkish command, drop actions, scoped revision and locked item
 PASS local archives, undo deletion, manual checkpoint, clone, streaming media package and truncated-package rejection
@@ -50,6 +53,11 @@ Xcode 26.6
 PASS 207/207 display frames, exact variable timestamps, holds, cut and one-frame flash.
 ```
 
+## Kesim ve kamera hareketi
+
+- Ses deneyinde seçilen bölüm sessiz bırakıldı, iki yanına 0,85 genlikte sinyal eklendi. 8, 15 ve 26 karelik çıktılarda düz ve ters yönde, perde düzeltmesi açık ve kapalı olarak 12 kombinasyonun iki kanalındaki her örnek sıfır kaldı.
+- [Kamera izi](MotionStudy.swift) için değişken aralıklı 120 konumda doğrusal pan ve ani sahne değişimi denendi. Hareket düzeltmesinin mutlak sapması her eksende 0,00000001'in altında kaldı. Tekrarlı dikey titreşim deneyinde kalan hareketin başlangıç hareketine oranı yaklaşık 0,00105 oldu. Bunlar girdi vektörleri bilinen kontrollü deneyler. Bir kamerayla çekilmiş videodaki performansı göstermezler.
+- Dört en-boy oranı, iki ölçekleme seçeneği ve iki kırpma ölçüsüyle 16 kombinasyonda kadrajın kenarları ve izlenen koordinatın yeri kontrol edildi. Piksel ve Vision testi ayrıca değerlendirilir.
 
 ## Cihaz kabulü
 
