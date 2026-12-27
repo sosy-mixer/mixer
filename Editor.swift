@@ -151,7 +151,7 @@ struct Editor:View {
             }.padding(.horizontal,12).padding(.bottom,6)
         }.fullScreenCover(isPresented:$full){
             VStack{Monitor(player:player,expanded:true).frame(maxWidth:.infinity,maxHeight:.infinity);PlaybackControls(player:player,expanded:true){full=false}.padding()}
-                .frame(maxWidth:.infinity,maxHeight:.infinity).background(.black.ignoresSafeArea()).preferredColorScheme(.dark)
+                .frame(maxWidth:.infinity,maxHeight:.infinity).background { Color.black.ignoresSafeArea() }.preferredColorScheme(.dark)
         }
     }
     var titleBar:some View{

@@ -43,6 +43,36 @@ extension Template {
         }
     }
 }
+private struct TemplateRibbon:View {
+    let slot:Int
+    let index:Int
+    let size:CGSize
+    let colors:[Color]
+    let bent:Bool
+    private var ink:LinearGradient {
+        let start:Color=Color.white.opacity(0.96)
+        let end:Color=colors[(index+1)%3].opacity(0.3)
+        let stops:[Color]=[start,colors[index%3],end]
+        return LinearGradient(colors:stops,startPoint:.leading,endPoint:.trailing)
+    }
+    private var rotation:Angle {
+        let base=(slot+1)*7
+        let spread=index*(slot+2)*3
+        return Angle.degrees(Double(base+spread))
+    }
+    var body:some View {
+        let strip=Ribbon(bend:bent ? 0.11:0)
+        let distance=CGFloat(index-3)
+        let dx:CGFloat=distance*size.width/9
+        let dy:CGFloat=distance*size.height/16
+        let shadowColor=colors[index%3].opacity(0.52)
+        return strip.fill(ink)
+            .overlay { strip.stroke(Color.white.opacity(0.45),lineWidth:0.75) }
+            .shadow(color:shadowColor,radius:8,y:4)
+            .rotationEffect(rotation)
+            .offset(x:dx,y:dy)
+    }
+}
 struct ArtTile:View {
     let item:Template
     var large=false
@@ -55,13 +85,7 @@ struct ArtTile:View {
             ZStack {
                 LinearGradient(colors:[colors[1].opacity(0.58),colors[2]],startPoint:.topLeading,endPoint:.bottomTrailing)
                 ForEach(0..<7,id:\.self){index in
-                    let shade=colors[index%3]
-                    let shape=Ribbon(bend:bent ? 0.11:0)
-                    shape.fill(LinearGradient(colors:[.white.opacity(0.96),shade,colors[(index+1)%3].opacity(0.3)],startPoint:.leading,endPoint:.trailing))
-                        .overlay(shape.stroke(.white.opacity(0.45),lineWidth:0.75))
-                        .shadow(color:shade.opacity(0.52),radius:8,y:4)
-                        .rotationEffect(.degrees(Double((slot+1)*7+index*(slot+2)*3)))
-                        .offset(x:CGFloat(index-3)*geo.size.width/9,y:CGFloat(index-3)*geo.size.height/16)
+                    TemplateRibbon(slot:slot,index:index,size:geo.size,colors:colors,bent:bent)
                 }
                 LinearGradient(colors:[.clear,.black.opacity(0.37)],startPoint:.center,endPoint:.bottom)
                 Text(item.rawValue).font(large ? .headline:.subheadline.bold()).foregroundStyle(.white).lineLimit(2)

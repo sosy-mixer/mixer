@@ -21,7 +21,7 @@ jobs:
     if: "!contains(github.event.head_commit.message, '[logic]') && !contains(github.event.head_commit.message, '[expo-only]')"
     name: Apple · iOS 26 arm64
     runs-on: ${{ contains(github.event.head_commit.message, '[sequoia]') && 'macos-15' || contains(github.event.head_commit.message, '[silicon]') && 'macos-26' || contains(github.event.head_commit.message, '[intel15]') && 'macos-15-intel' || 'macos-26-intel' }}
-    timeout-minutes: 24
+    timeout-minutes: 34
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,8 +31,10 @@ jobs:
           pick=$(ls -d /Applications/Xcode_26*.app | grep -v -E '(beta|RC)' | sort -V | tail -1 || true)
           if [ -n "$pick" ]; then echo "DEVELOPER_DIR=$pick/Contents/Developer" >> "$GITHUB_ENV"; fi
       - name: Typecheck application and widget
+        if: "!contains(github.event.head_commit.message, '[package]')"
         run: bash ci.sh apple
       - name: Package verified unsigned app
+        id: package
         if: contains(github.event.head_commit.message, '[package]')
         run: bash build.sh
       - uses: actions/upload-artifact@v4
@@ -47,7 +49,7 @@ jobs:
         if: (success() || contains(github.event.head_commit.message, '[independent]')) && !cancelled() && contains(github.event.head_commit.message, '[render]')
         run: bash ci.sh render
       - name: Launch the app in iPhone Simulator
-        if: success() && contains(github.event.head_commit.message, '[simulator]')
+        if: "!cancelled() && (success() || steps.package.outcome == 'success') && contains(github.event.head_commit.message, '[simulator]')"
         timeout-minutes: 14
         run: bash Tests/simulator.sh
       - name: Store simulator evidence

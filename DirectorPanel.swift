@@ -179,6 +179,16 @@ struct AnalysisPanel:View {
     }
 }
 struct ProfilePanel:View{
+    private func overview(_ p:Profile)->String {
+        let cuts=L("kesim","cuts")
+        let shakes=L("sarsıntı","shakes")
+        let beats=L("ritim uyumu","beat alignment")
+        let percentage=number(p.beatAgreement*100,0)
+        return "\(p.cuts.count) \(cuts) · \(p.shakes.count) \(shakes) · \(percentage)% \(beats)"
+    }
+    private func series(_ values:[Double],limit:Int,suffix:String="")->String {
+        values.prefix(limit).map{number($0)+suffix}.joined(separator:"  ")
+    }
     @EnvironmentObject var s:Studio
     var body:some View{
         let p=s.project.profile
@@ -186,10 +196,10 @@ struct ProfilePanel:View{
             GroupTitle(L("Tahmini referans profili","Estimated style profile"))
             Text(L("Kaynak projenin ayarları bilinmiyor. Ölçümler ve tahminler bu cihazdaki videodan çıkarılır.","Source settings are unknown. Measurements and estimates come from the local reference.")).micro()
             Toggle(L("Kurguya uygula","Use for editing"),isOn:s.binding(\.profile.enabled,"Reference"))
-            Text("\(p.cuts.count) "+L("kesim","cuts")+" · \(p.shakes.count) "+L("sarsıntı","shakes")+" · "+number(p.beatAgreement*100,0)+"% "+L("ritim uyumu","beat alignment")).micro()
-            Text(p.cuts.prefix(60).map{number($0)+"s"}.joined(separator:"  ")).font(.caption.monospacedDigit())
-            Text("Zoom · "+p.zoom.prefix(14).map{number($0)}.joined(separator:"  ")).micro()
-            Text("Speed · "+p.speed.prefix(20).map{number($0)}.joined(separator:"  ")).micro()
+            Text(verbatim:overview(p)).micro()
+            Text(verbatim:series(p.cuts,limit:60,suffix:"s")).font(.caption.monospacedDigit())
+            Text(verbatim:"Zoom · "+series(p.zoom,limit:14)).micro()
+            Text(verbatim:L("Hız · ","Speed · ")+series(p.speed,limit:20)).micro()
             SelectBar(Join.allCases,s.binding(\.profile.join,"Transition")){titleOf($0.rawValue)}
             SelectBar(TypeMotion.allCases,s.binding(\.profile.text,"Text motion")){titleOf($0.rawValue)}
             Measure(L("Tempo","Pace"),s.binding(\.profile.pace,"Pace"),0.35...2.2)
