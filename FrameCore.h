@@ -1,4 +1,4 @@
-// AnimeFlow. BGRA8 thumbnail measurements used once for each decoded presentation sample.
+// Sosy Edit AI. BGRA8 thumbnail measurements used once for each decoded presentation sample.
 #ifndef AF_FRAME_CORE_H
 #define AF_FRAME_CORE_H
 #include <stdint.h>

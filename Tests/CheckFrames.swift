@@ -2,11 +2,7 @@ import Foundation
 import AVFoundation
 import CoreVideo
 
-struct Issue:LocalizedError {
-    let text:String
-    init(_ text:String){self.text=text}
-    var errorDescription:String?{text}
-}
+
 
 @main enum Fixture {
     static func main() async throws {

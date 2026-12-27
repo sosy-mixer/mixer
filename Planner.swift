@@ -179,27 +179,4 @@ enum DirectorCut {
         }
         return versions
     }
-
-    #if canImport(UIKit)
-    // Thumbnail requests are only for the timeline after the full analysis is complete.
-    static func thumbnails(_ score:Score) throws -> Score {
-        var result=score
-        let generators=score.media.map{item -> AVAssetImageGenerator in
-            let gen=AVAssetImageGenerator(asset:AVURLAsset(url:item.url))
-            gen.appliesPreferredTrackTransform=true;gen.maximumSize=CGSize(width:128,height:128)
-            return gen
-        }
-        for i in result.shots.indices {
-            try Task.checkCancellation()
-            let s=result.shots[i]
-            if s.image != nil {continue}
-            result.shots[i].image=autoreleasepool {
-                let t=result.media[s.source].origin+s.start+min(s.length*0.35,0.25)
-                guard let image=try? generators[s.source].copyCGImage(at:mediaTime(t),actualTime:nil) else {return nil as UIImage?}
-                return UIImage(cgImage:image)
-            }
-        }
-        return result
-    }
-    #endif
 }

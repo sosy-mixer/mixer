@@ -1,0 +1,34 @@
+name: Sosy Edit AI • Native checks
+on:
+  push:
+    branches: [ios-sosy-edit-ai]
+    paths: ['**.swift','FrameCore.h','**.sh','Tests/**','.github/workflows/sosyedit.yml']
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  tests:
+    name: Timeline and edit plans
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: bash ci.sh tests
+  apple:
+    name: Apple · iOS 26 arm64
+    runs-on: macos-26-intel
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Select SDK
+        run: |
+          if [ -d /Applications/Xcode_26.6.app ]; then echo "DEVELOPER_DIR=/Applications/Xcode_26.6.app/Contents/Developer" >> "$GITHUB_ENV"; fi
+      - name: Typecheck application and widget
+        run: bash ci.sh apple
+      - name: Decode variable-rate video
+        if: contains(github.event.head_commit.message, '[scan]')
+        run: bash ci.sh scan

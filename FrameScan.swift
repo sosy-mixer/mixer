@@ -32,6 +32,8 @@ struct SamplePoint {
     var textLines=0
     var volume=0.0
     var confidence=0.0
+    var faceHeight=0.0
+    var followed=false
     var value: Double {
         let light = min(m.luma,1-m.luma)*2
         let edges = min(1,m.sharpness*9)
@@ -111,6 +113,8 @@ enum FrameScan {
         guard start.isFinite,duration.isFinite,duration>=0.18 else {throw Issue("En az 0,18 saniyelik geçerli bir video seç.")}
         progress(ScanPulse(title:label+" · Kareler sayılıyor"))
         let expected=try count(asset,track)
+        let budget=min(420_000,Int(ProcessInfo.processInfo.physicalMemory/12000))
+        guard expected<=budget else{throw Issue("Analysis memory limit. Split the input into shorter videos.")}
         try Task.checkCancellation()
         var pulse=ScanPulse(title:label,current:0,expected:expected)
         progress(pulse)
@@ -137,9 +141,15 @@ enum FrameScan {
         var visionFrames=0, textFrames=0, captions=0, zooms=0, shakes=0, blur=0, glow=0
         var contrast=0.0,color=0.0,warmth=0.0,energy=0.0
         var lastUpdate=ProcessInfo.processInfo.systemUptime
+        var tracker:VNTrackObjectRequest?
+        var sequence=VNSequenceRequestHandler()
+        var trackingFace=false
         var prevShake=0.0, flashAt = -1.0, preFlashLight=0.0
         while let packet=out.copyNextSampleBuffer() {
             try Task.checkCancellation()
+            #if os(iOS)
+            if points.count%90==0 && ProcessInfo.processInfo.thermalState == .critical {throw Issue("Device too hot. Resume analysis after cooling.")}
+            #endif
             let shown=Int(af_visible_samples(packet))
             if shown==0 {continue}
             try autoreleasepool {
@@ -183,7 +193,32 @@ enum FrameScan {
                 if textOK {textFrames+=1}
                 let map=attention.results?.first as? VNSaliencyImageObservation
                 let subject=map?.salientObjects?.max(by:{$0.confidence<$1.confidence})
-                let region=subject?.boundingBox
+                var region=subject?.boundingBox
+                var following=false
+                if met.cut != 0 || points.count%15==0 {
+                    tracker=nil;trackingFace=false
+                    sequence=VNSequenceRequestHandler()
+                }
+                if let current=tracker {
+                    do {
+                        try sequence.perform([current],on:preview)
+                        if let obj=current.results?.first as? VNDetectedObjectObservation,obj.confidence>0.42 {
+                            region=obj.boundingBox;following=true;current.inputObservation=obj
+                        }else{tracker=nil;trackingFace=false}
+                    }catch{tracker=nil;trackingFace=false}
+                }
+                if tracker==nil {
+                    let faces=VNDetectFaceRectanglesRequest()
+                    if (try? handler.perform([faces])) != nil,
+                       let face=faces.results?.max(by:{$0.boundingBox.width<$1.boundingBox.width}) {
+                        region=face.boundingBox;trackingFace=true
+                    }
+                    if let focus=region,focus.width>0.035,focus.height>0.035,
+                       focus.width<0.97,focus.height<0.97 {
+                        let tr=VNTrackObjectRequest(detectedObjectObservation:VNDetectedObjectObservation(boundingBox:focus))
+                        tr.trackingLevel = .fast;tracker=tr
+                    }
+                }
                 let rects=words.results ?? []
                 let title=rects.max(by:{$0.boundingBox.width<$1.boundingBox.width})?.boundingBox
                 let ty=title.map {Double($0.midY)}
@@ -217,6 +252,7 @@ enum FrameScan {
                 if met.highlights>0.07 && met.highlights<0.65 && met.sharpness<0.09 {glow+=1}
                 contrast+=met.contrast;color+=met.saturation;warmth+=met.warmth;energy+=met.energy
                 var point=SamplePoint(t:time,m:met,cut:hard,x:cx,y:cy,boxHeight:box,textY:ty,saliencyOK:visionOK,textOK:textOK)
+                point.followed=following;point.faceHeight=trackingFace ? box:0
                 point.textLines=rects.count
                 point.textArea=min(1,rects.reduce(0.0){$0+Double($1.boundingBox.width*$1.boundingBox.height)})
                 point.confidence=Double(subject?.confidence ?? 0)
@@ -274,6 +310,7 @@ extension SamplePoint:Codable {
         try c.encode(textLines)
         try c.encode(volume)
         try c.encode(confidence)
+        try c.encode(faceHeight);try c.encode(followed)
         try c.encode(m.luma)
         try c.encode(m.contrast)
         try c.encode(m.saturation)
@@ -306,6 +343,7 @@ extension SamplePoint:Codable {
         textLines=try c.decode(Int.self)
         volume=try c.decode(Double.self)
         confidence=try c.decode(Double.self)
+        faceHeight=try c.decode(Double.self);followed=try c.decode(Bool.self)
         var a=AFMetrics()
         a.luma=try c.decode(Double.self)
         a.contrast=try c.decode(Double.self)

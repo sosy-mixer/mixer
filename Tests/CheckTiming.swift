@@ -1,9 +1,6 @@
 import Foundation
 
-enum Issue:Error {
-    case problem(String)
-    init(_ message:String){self = .problem(message)}
-}
+
 @main enum CheckTiming {
     static func clip(_ name:String,duration:Int,changes:[Double],flash:Int) -> Footage {
         var points=[SamplePoint]()
@@ -23,7 +20,7 @@ enum Issue:Error {
     }
     static func main() throws {
         try testCuration()
-        try testTimeline()
+        try TestSuite.run()
         let ref=clip("reference",duration:6,changes:[1,2,3,4,5],flash:75)
         let template=Inspiration(ref)
         precondition(template.traces.count==6)
