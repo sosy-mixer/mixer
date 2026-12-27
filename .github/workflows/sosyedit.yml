@@ -20,7 +20,7 @@ jobs:
   apple:
     if: "!contains(github.event.head_commit.message, '[logic]') && !contains(github.event.head_commit.message, '[expo-only]')"
     name: Apple · iOS 26 arm64
-    runs-on: macos-26-intel
+    runs-on: ${{ contains(github.event.head_commit.message, '[intel15]') && 'macos-15-intel' || 'macos-26-intel' }}
     timeout-minutes: 24
     steps:
       - uses: actions/checkout@v4

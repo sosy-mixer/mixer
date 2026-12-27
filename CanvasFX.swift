@@ -119,7 +119,12 @@ struct CanvasFX {
             img=img.clampedToExtent().applyingFilter("CIMotionBlur",parameters:["inputRadius":unit*0.047*v("motion"),"inputAngle":v("angle") * .pi/180]).cropped(to:rect)
         }
         if v("rgb")+v("aberration")>0 {img=channelSeparation(img,unit*0.019*v("rgb"),0.042*v("aberration"))}
-        if v("glow")>0 {img=img.applyingFilter("CIGloom",parameters:["inputRadius":unit*0.036,"inputIntensity":v("glow")*0.85]).cropped(to:rect)}
+        if v("glow")>0 {
+            let highlights=img.applyingFilter("CIColorControls",parameters:["inputBrightness":-0.25,"inputContrast":1.38])
+                .applyingFilter("CIColorClamp",parameters:["inputMinComponents":CIVector(x:0,y:0,z:0,w:0)])
+                .softened(unit*0.046)
+            img=img.dissolve(merge(highlights,img,mode:.screen),v("glow")*0.93)
+        }
         if v("bloom")>0 {img=img.applyingFilter("CIBloom",parameters:["inputIntensity":v("bloom"),"inputRadius":unit*0.021]).cropped(to:rect)}
         if v("manga")>0 {
             let ink=img.applyingFilter("CIComicEffect").applyingFilter("CIPhotoEffectNoir")
@@ -166,12 +171,26 @@ extension CanvasFX {
             img.clampedToExtent().positioned(dx*w*distance,dy*h*distance).cropped(to:rect)
         }
         if k>=1 || rule.kind == .cut {return b}
-        let mix=a.dissolve(b,k)
+        // Direction also biases the front of a soft transition. Its weight
+        // disappears at the endpoints so exact first and last pixels survive.
+        func blend(_ source:CIImage,_ target:CIImage,_ t:Double)->CIImage {
+            let base=source.dissolve(target,t)
+            if weight<0.0001 || t<=0 || t>=1{return base}
+            let distance=(abs(w*dx)+abs(h*dy))*0.5
+            let leading=CGPoint(x:center.x-distance*dx,y:center.y-distance*dy)
+            let trailing=CGPoint(x:center.x+distance*dx,y:center.y+distance*dy)
+            let tint=gradient(leading,trailing)
+            let range=0.23*weight
+            let front=source.dissolve(target,min(1,t+range))
+            let tail=source.dissolve(target,max(0,t-range))
+            return masked(front,tail,tint)
+        }
+        let mix=blend(a,b,k)
         switch rule.kind {
         case .cut:return b
         case .dissolve:
             let eased=0.5-0.5*cos(k*Double.pi)
-            return a.dissolve(b,k+(eased-k)*intensity)
+            return blend(a,b,k+(eased-k)*intensity)
         case .black:return mix.dissolve(black,weight)
         case .flash:return dim ? mix:mix.dissolve(CIImage(color:.white).cropped(to:rect),weight)
         case .whip:
@@ -204,7 +223,7 @@ extension CanvasFX {
             let x=delta.x*w*intensity,y=delta.y*h*intensity
             let prev=a.clampedToExtent().positioned(-k*x,-k*y).cropped(to:rect)
             let next=b.clampedToExtent().positioned((1-k)*x,(1-k)*y).cropped(to:rect)
-            return prev.dissolve(next,(0.5+(k-0.5)*7).clamped(0,1))
+            return blend(prev,next,(0.5+(k-0.5)*7).clamped(0,1))
         }
     }
 }

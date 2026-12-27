@@ -275,6 +275,7 @@ extension MovieProject {
             let start=max(edge,frame(line.start)),end=max(start+1,frame(line.end))
             var item=Clip(lane:id,start:start,frames:end-start,label:line.text)
             item.words.string=line.text;item.words.language=locale;item.words.isCaption=true
+            if profile.enabled && profile.text != .karaoke {item.words.motion=profile.text}
             item.set("y",-0.28)
             if karaoke {
                 item.words.motion = .karaoke
