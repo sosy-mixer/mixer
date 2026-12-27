@@ -384,6 +384,17 @@ struct MovieProject: Codable, Equatable, Identifiable {
     func at(_ f:Int,_ role:Role)->[Clip] {
         lanes.filter{$0.role==role && !$0.hidden}.compactMap{row in clips.first{$0.lane==row.id && $0.active(f)}}
     }
+    var analysisSources:Set<UUID> {
+        var required=Set(clips.filter{$0.trackSubject || $0.get("stabilize")>0 || $0.tracks["stabilize"] != nil}.compactMap{$0.asset})
+        // Match cuts need feature coordinates from both sides of a cut.
+        for lane in lanes where lane.role == .picture {
+            let items=ordered(lane.id)
+            for i in items.indices where i>0 && items[i].transition.kind == .match && items[i-1].end==items[i].start {
+                for c in [items[i-1],items[i]] {if let id=c.asset {required.insert(id)}}
+            }
+        }
+        return required
+    }
     func frame(_ t:Double)->Int {Int((t*Double(fps)).rounded())}
     func check(_ prior:MovieProject?=nil,allowLocks:Bool=false)throws {
         guard [24,25,30,60].contains(fps),name.count<=160,folder.count<=100,sources.count<=600,

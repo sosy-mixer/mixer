@@ -161,7 +161,7 @@ extension Studio {
             if let style=p.style {template=style}
         }
     }
-    func direct(_ command:Plan,onlySelection:Bool,trimMusic:Bool){
+    func direct(_ command:Plan,onlySelection:Bool,trimMusic:Bool,captionLanguage:String?=nil){
         let style=command.style ?? template,duration=target
         let selection=onlySelection ? self.selection:[]
         let movie=project
@@ -179,10 +179,16 @@ extension Studio {
                 cuts=try await offline {try Montage.generate(movie,inputs:material,style:style,seconds:duration)}
             }else if onlySelection && selection.isEmpty {throw Issue(L("Önce bir klip seç","Select a clip first"))}
             try Task.checkCancellation()
-            let accepted=edit(command.engine+" · "+String(command.instruction.prefix(280)),at:command.generate ? 0:frame,{p in
-                try p.apply(command,selected:selection,edits:cuts)
-                if command.generate && trimMusic {try p.matchAudioLength()}
-            })
+            var next=movie
+            try next.apply(command,selected:selection,edits:cuts)
+            if command.generate && trimMusic {try next.matchAudioLength()}
+            if command.generate {
+                next.clearDirectorCaptions()
+                try next.check(movie)
+                if let language=captionLanguage {next=try await withCaptions(next,language:language,signal:signal)}
+            }
+            try Task.checkCancellation()
+            let accepted=edit(command.engine+" · "+String(command.instruction.prefix(280)),at:command.generate ? 0:frame,{$0=next})
             if accepted {
                 if let review=cuts?.report {
                     engineReport += "  ·  \(review.accepted.count) "+L("aday","candidates")+"  ·  \(review.omitted.count) "+L("elenen","omitted")
@@ -193,17 +199,50 @@ extension Studio {
             }
         }
     }
-    func option(_ i:Int,trimMusic:Bool){
-        if edit(L("Kurgu ","Cut ")+String(i+1),at:0,{p in
-            try p.pick(i);if trimMusic {try p.matchAudioLength()}
-        }) {choose(project.at(0,.picture).first?.id);tray=nil}
+    private func withCaptions(_ movie:MovieProject,language:String,signal:@escaping ProgressSink)async throws->MovieProject {
+        signal(nil,L("Cihazda altyazı hazırlanıyor","Creating on-device captions"))
+        var mix=movie
+        if let music=mix.rhythm.source,let index=mix.clips.firstIndex(where:{$0.id==music}),mix.row(mix.clips[index].lane)?.role == .audio {
+            mix.clips[index].sound.mute=true
+        }
+        do {
+            guard !AudioBus.audible(mix).isEmpty else{throw Issue(L("Kliplerde ses yok","Clips have no audio"))}
+            let cues=try await LocalTranscriber().recognize(mix,using:depot,locale:language,progress:signal)
+            try Task.checkCancellation()
+            var output=movie
+            try output.directorCaptions(cues,locale:language)
+            try output.check(movie)
+            return output
+        }catch is CancellationError {throw CancellationError()}
+        catch {
+            try Task.checkCancellation()
+            notify(L("Otomatik altyazı eklenemedi. ","Auto captions unavailable. ")+error.localizedDescription)
+            return movie
+        }
+    }
+    func option(_ i:Int,trimMusic:Bool,captionLanguage:String?=nil){
+        let name=L("Kurgu ","Cut ")+String(i+1)
+        var other=project
+        do{
+            try other.pick(i)
+            if trimMusic {try other.matchAudioLength()}
+            other.clearDirectorCaptions()
+            try other.check(project)
+        }catch{notify(error.localizedDescription);return}
+        if let language=captionLanguage {
+            run(name){[self] signal in
+                let ready=try await withCaptions(other,language:language,signal:signal)
+                try Task.checkCancellation()
+                if edit(name,at:0,{$0=ready}) {choose(project.at(0,.picture).first?.id);tray=nil}
+            }
+        }else if edit(name,at:0,{$0=other}) {choose(project.at(0,.picture).first?.id);tray=nil}
     }
     func broadcast(_ spec:OutputSpec){
         let p=project,store=depot,dim=UserDefaults.standard.bool(forKey:"dimFlashes")
         let url=store.temp(p.id).appendingPathComponent("Sosy-"+String(UUID().uuidString.prefix(7))+".mp4")
         proof=nil
         run(L("MP4 işleniyor","Rendering MP4")){ [self] signal in
-            let required=Set(p.clips.filter{$0.trackSubject || $0.get("stabilize")>0 || $0.tracks["stabilize"] != nil || $0.transition.kind == .match}.compactMap{$0.asset})
+            let required=p.analysisSources
             if !required.isEmpty {try await collect(required,report:signal)}
             let material=scans
             startPulse()

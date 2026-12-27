@@ -294,3 +294,29 @@ extension MovieProject {
         }
     }
 }
+
+extension MovieProject {
+    static var directorTag:String {"sosy:director-caption"}
+    var directorLanguage:String? {
+        clips.first{$0.words.isCaption && $0.tag==Self.directorTag && !locked($0)}?.words.language
+    }
+    mutating func clearDirectorCaptions(){
+        let removable=Set(clips.filter{$0.words.isCaption && $0.tag==Self.directorTag && !locked($0)}.map{$0.id})
+        clips.removeAll{removable.contains($0.id)}
+    }
+    mutating func directorCaptions(_ cues:[CaptionCue],locale:String)throws{
+        clearDirectorCaptions()
+        let existing=Set(clips.map{$0.id})
+        try captions(cues,locale:locale,karaoke:true,replace:false)
+        let pinned=clips.filter{existing.contains($0.id) && $0.words.isCaption && $0.words.language==locale}
+        let movement=profile.enabled && profile.text != .still ? profile.text:.karaoke
+        // A hand-edited or pinned line wins any conflict with generated speech.
+        clips.removeAll{item in
+            !existing.contains(item.id) && pinned.contains{$0.start<item.end && item.start<$0.end}
+        }
+        for i in clips.indices where !existing.contains(clips[i].id) {
+            clips[i].tag=Self.directorTag
+            clips[i].words.motion=movement
+        }
+    }
+}

@@ -7,7 +7,9 @@ struct DirectorPanel:View {
     @State private var selectionOnly=false
     @State private var matchDuration=true
     @State private var reference:PhotosPickerItem?
-    @State private var chooseReference=false
+    @State private var autoCaptions=false
+    @State private var language=L("tr-TR","en-US")
+    var captionLanguage:String? {autoCaptions ? language:nil}
     var videos:[Source]{s.project.sources.filter{$0.kind == .video}}
     var body:some View{
         if !s.project.options.isEmpty {
@@ -15,7 +17,7 @@ struct DirectorPanel:View {
                 GroupTitle(L("Kurgular","Cuts"),s.project.style)
                 HStack{
                     ForEach(Array(s.project.options.enumerated()),id:\.element.id){i,item in
-                        Button{s.option(i,trimMusic:matchDuration)}label:{
+                        Button{s.option(i,trimMusic:matchDuration,captionLanguage:captionLanguage)}label:{
                             VStack(spacing:6){
                                 Text(item.name).font(.headline.monospacedDigit())
                                 Text("\(item.clips.count) "+L("plan","shots")).font(.caption)
@@ -59,6 +61,9 @@ struct DirectorPanel:View {
             }
             if !videos.isEmpty {Button(L("Kare analizini aç","Frame analysis")){s.show(.analysis)}.font(.subheadline)}
         }.block()
+        .onAppear {
+            if let code=s.project.directorLanguage {language=code;autoCaptions=true}
+        }
         VStack(alignment:.leading,spacing:12){
             GroupTitle(L("Stil","Style"),s.template.rawValue)
             ScrollView(.horizontal,showsIndicators:false){
@@ -76,8 +81,15 @@ struct DirectorPanel:View {
             Text(titleOf(recipe.join.rawValue)+"  ·  "+recipe.peaks.keys.sorted().map{titleOf($0)}.joined(separator:" / ")).micro()
             Measure(L("Hedef süre","Target length"),$s.target,1...180,step:1,unit:" s",digits:0)
             Text(L("V1 üzerindeki kilitli ve gruplu bölümler korunur. Yeterli görüntü yoksa kurgu daha kısa biter.","Locked and grouped shots on V1 are kept. Limited material can produce a shorter edit.")).micro()
+            Toggle(L("Klip konuşmalarına altyazı ekle","Caption speech in clips"),isOn:$autoCaptions).font(.subheadline)
+            if autoCaptions {
+                Picker(L("Konuşma dili","Speech language"),selection:$language){
+                    ForEach(Lexicon.locales,id:\.self){code in Text(Lexicon.name(code)).tag(code)}
+                }
+                Text(L("Yerel dil modeli gerekir. Ritim için eklediğin ses tanıma dışında kalır. Her kurgu otomatik satırları yeniler, kilitli satırlar korunur.","Requires an on-device model. Music is excluded. Each cut replaces generated lines, keeping pinned lines.")).micro()
+            }
             Primary(L("Üç kurgu oluştur","Create three edits"),"sparkles"){
-                s.direct(Plan(instruction:s.template.rawValue,generate:true,style:s.template),onlySelection:false,trimMusic:matchDuration)
+                s.direct(Plan(instruction:s.template.rawValue,generate:true,style:s.template),onlySelection:false,trimMusic:matchDuration,captionLanguage:captionLanguage)
             }.disabled(s.aiSources.isEmpty)
         }.block()
         VStack(alignment:.leading,spacing:14){
@@ -95,7 +107,7 @@ struct DirectorPanel:View {
             if let plan=s.plan {
                 Text(description(plan)).font(.subheadline)
                 Text(plan.engine).micro()
-                Primary(L("Planı uygula","Apply plan"),"checkmark"){s.direct(plan,onlySelection:selectionOnly,trimMusic:matchDuration)}
+                Primary(L("Planı uygula","Apply plan"),"checkmark"){s.direct(plan,onlySelection:selectionOnly,trimMusic:matchDuration,captionLanguage:captionLanguage)}
             }
             if s.canUndo {Button(L("Son değişikliği geri al","Undo last change")){s.travel(true)}}
         }.block()

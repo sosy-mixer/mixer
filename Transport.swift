@@ -88,7 +88,7 @@ private struct AudioVersion:Equatable {
     }
     func releaseAll(){
         pause();dropAudio()
-        revision=UUID();total=0;scans=[:];frame=0;image=nil;again=false;p=MovieProject(name:"")
+        revision=UUID();total=0;scans=[:];frame=0;image=nil;again=false;comparing=false;issue=nil;p=MovieProject(name:"")
         let old=engine
         Task {await old.clear()}
     }
@@ -119,7 +119,7 @@ private struct AudioVersion:Equatable {
                 if rev==revision && comparing==raw && (playing || n==frame) {image=result}
             } catch {
                 if rev==revision && lastError != error.localizedDescription {
-                    pause();lastError=error.localizedDescription;issue=lastError
+                    pause();image=nil;lastError=error.localizedDescription;issue=lastError
                 }
             }
             working=false

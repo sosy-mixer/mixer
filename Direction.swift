@@ -317,9 +317,9 @@ extension MovieProject {
         guard let lane=lanes.first(where:{$0.role == .picture}) else{throw Issue("No video track")}
         let useSelection = !plan.generate && !selected.isEmpty
         let targets=clips.filter{c in
-            !locked(c) && (useSelection ? selected.contains(c.id):c.lane==lane.id && c.group==nil)
+            row(c.lane)?.role == .picture && !locked(c) && (useSelection ? selected.contains(c.id):c.lane==lane.id && c.group==nil)
         }.sorted{$0.start<$1.start}
-        guard !targets.isEmpty else {throw Issue("Select an unlocked clip")}
+        guard !targets.isEmpty else {throw Issue("Select an unlocked video or photo clip")}
         if let speed=plan.speed {
             for c in targets.reversed() {
                 guard c.group==nil else{throw Issue("Ungroup to change duration")}

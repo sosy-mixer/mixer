@@ -77,6 +77,7 @@ struct CopiedTrack {
     private var operation:Task<Void,Never>?
     private var token=UUID()
     private var pulse:Activity<BuildPulse>?
+    private var pendingScans=Set<UUID>()
     private var lastStep = -1
     private var lastClick=Date.distantPast
     private var lastTag=""
@@ -103,11 +104,26 @@ struct CopiedTrack {
         let f=p.lastFrame.clamped(0,max(0,p.duration-1))
         let c=p.at(f,.picture).first ?? p.clips.first
         choose(c?.id)
-        if p.clips.contains(where:{$0.trackSubject || $0.get("stabilize")>0 || $0.tracks["stabilize"] != nil || $0.transition.kind == .match}) {
-            analyze(showAfter:false)
-        }else {preview(f)}
+        restorePreview(f)
         if empty {show(ai ? .assistant:.media)}
         else {tray=nil}
+    }
+    // Reopen immediately, including when a portable project is still being imported.
+    // A relink keeps a source UUID but changes its file. Never reuse stale analysis.
+    private func restorePreview(_ f:Int) {
+        let video=project.sources.filter{$0.kind == .video}
+        let allowed=Set(video.map{$0.id})
+        aiSources.formIntersection(allowed)
+        scans=scans.filter{project.source($0.key)?.name==$0.value.url.lastPathComponent}
+        preview(f)
+        pendingScans=project.analysisSources.intersection(allowed).subtracting(scans.keys)
+        resumeAnalysis()
+    }
+    private func resumeAnalysis() {
+        guard busy==nil,active,!pendingScans.isEmpty else{return}
+        let ids=pendingScans
+        pendingScans=[]
+        analyze(ids,showAfter:false)
     }
     func create(_ name:String,_ folder:String,_ format:Format,_ fps:Int,_ ai:Bool){
         let name=name.trimmingCharacters(in:.whitespacesAndNewlines)
@@ -127,7 +143,7 @@ struct CopiedTrack {
         attempt {try depot.save(project);let id=project.id;reset();if UserDefaults.standard.bool(forKey:"clearOnExit"){try? depot.flush(id)};active=false;tray=nil;project=MovieProject(name:"");refresh()}
     }
     private func reset(){
-        player.releaseAll();scans=[:];revisions=[];proof=nil;package=nil;srt=nil
+        player.releaseAll();pendingScans=[];scans=[:];revisions=[];proof=nil;package=nil;srt=nil
         selection=[];focus=nil;multiple=false;clipboard=nil;plan=nil;engineReport="";aiSources=[]
         undo=[];redo=[];canUndo=false;canRedo=false;lastTag="";lastClick = .distantPast;epoch+=1
     }
@@ -174,9 +190,10 @@ struct CopiedTrack {
     }
     func restore(_ p:MovieProject){
         guard p.id==project.id else{return}
-        _=edit(L("Sürümü geri yükle","Restore version"),locks:true,at:p.lastFrame){$0=p}
+        guard edit(L("Sürümü geri yükle","Restore version"),locks:true,at:p.lastFrame,{$0=p}) else{return}
         choose(project.at(frame,.picture).first?.id)
-        if project.sources.contains(where:{$0.kind == .video}){analyze(showAfter:false)}
+        aiSources=Set(project.sources.filter{$0.kind == .video}.map{$0.id})
+        restorePreview(p.lastFrame)
         tray=nil
     }
     func travel(_ back:Bool){
@@ -188,7 +205,9 @@ struct CopiedTrack {
             canUndo = !undo.isEmpty;canRedo = !redo.isEmpty;lastTag="";project=next;epoch+=1
             proof=nil;package=nil;srt=nil;plan=nil
             selected(next);if focus==nil {choose(next.at(next.lastFrame,.picture).first?.id)}
-            preview(next.lastFrame);feedback()
+            let oldSources=Set(old.sources.map{$0.id})
+            aiSources.formUnion(next.sources.filter{$0.kind == .video && !oldSources.contains($0.id)}.map{$0.id})
+            restorePreview(next.lastFrame);feedback()
         }
     }
     func checkpoint(_ title:String){
@@ -233,7 +252,7 @@ struct CopiedTrack {
         self.operation=Task {
             defer{
                 endPulse()
-                if token==t {busy=nil;self.operation=nil}
+                if token==t {busy=nil;self.operation=nil;resumeAnalysis()}
             }
             do{try await operation(signal);feedback(.medium)}
             catch is CancellationError{}

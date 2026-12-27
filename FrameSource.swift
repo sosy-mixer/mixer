@@ -148,9 +148,15 @@ final class FrameBank {
     let p:MovieProject
     let depot:Depot
     let proxies:Bool
-    var streams=[UUID:SampleStream]()
-    var images=[UUID:CIImage]()
-    private var used=Set<UUID>()
+    // The current frame, a transition handle, a trail and the loop preview may
+    // refer to different sources at the same time, including on overlay tracks.
+    private struct StreamKey:Hashable {
+        let clip:UUID
+        let role:UUID?
+    }
+    private var streams=[StreamKey:SampleStream]()
+    private var images=[StreamKey:CIImage]()
+    private var used=Set<StreamKey>()
     init(project:MovieProject,depot:Depot,proxies:Bool) {p=project;self.depot=depot;self.proxies=proxies}
     func endFrame() {
         streams=streams.filter{used.contains($0.key)}
@@ -159,7 +165,7 @@ final class FrameBank {
     }
     func fetch(_ c:Clip,time:Double,token:UUID?=nil,exact:Bool=false)throws->CIImage {
         guard let m=p.source(c.asset) else{throw Issue("Missing asset")}
-        let key=token ?? c.id
+        let key=StreamKey(clip:c.id,role:token)
         used.insert(key)
         let original=depot.original(p.id,m)
         if m.kind == .photo {

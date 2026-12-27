@@ -69,7 +69,7 @@ extension Studio {
     func relievePressure(){
         undo.removeAll();redo.removeAll();canUndo=false;canRedo=false
         guard active,busy==nil else{return}
-        let required=Set(project.clips.filter{$0.trackSubject || $0.tracks["stabilize"] != nil || $0.get("stabilize")>0 || $0.transition.kind == .match}.compactMap{$0.asset})
+        let required=project.analysisSources
         scans=scans.filter{required.contains($0.key)}
         let n=frame;player.releaseAll();preview(n)
     }

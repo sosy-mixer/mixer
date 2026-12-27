@@ -52,6 +52,29 @@ enum Regression {
         precondition(grid.clip(c.id)==c)
         print("PASS beat remapping, 120 subtitle replacements without leaking tracks and protection of locked text")
 
+        var d=base
+        d.profile.enabled=true;d.profile.text = .typewriter
+        try d.directorCaptions(cues,locale:"en-US")
+        guard let initial=d.clips.first(where:{$0.words.isCaption}) else{throw Issue("Auto captions missing")}
+        precondition(initial.words.tokens.count==2 && initial.words.motion == .typewriter && d.directorLanguage=="en-US")
+        try d.change(initial.id){$0.locked=true}
+        try d.directorCaptions(cues+[CaptionCue(start:2.52,end:2.97,text:"Next")],locale:"en-US")
+        precondition(d.clips.filter{$0.words.isCaption}.count==2)
+        d.clearDirectorCaptions()
+        precondition(d.clips.filter{$0.words.isCaption}.map{$0.id}==[initial.id])
+        try d.check()
+        var dual=base
+        var another=v;another.id=UUID();another.name=UUID().uuidString+".mov"
+        dual.sources.append(another)
+        let cut=try dual.place(another.id)
+        try dual.change(cut){$0.transition.kind = .match}
+        precondition(dual.analysisSources==Set([v.id,another.id]))
+        let linked=try base.projected(.detach(id))
+        var soundSelected=linked
+        TestSuite.assertThrows{try soundSelected.apply(Plan.parse("zoom"),selected:[linked.clips.last!.id])}
+        precondition(soundSelected==linked)
+        print("PASS timed Director captions, pinned-line preservation, two-source match handles and visual-only command scope")
+
         var song=Source(kind:.audio,label:"Measurement",name:UUID().uuidString+".caf",duration:8,sound:true)
         var meter=EnergyGrid()
         var samples=[Float]()

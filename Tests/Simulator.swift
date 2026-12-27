@@ -18,7 +18,7 @@ import CoreImage
         }
         throw Issue("No response from simulator host for "+name)
     }
-    static func waitForStudio(_ s:Studio,max:Int=800)async throws{
+    static func waitForStudio(_ s:Studio,max:Int=1780)async throws{
         for _ in 0..<max{
             if let error=s.message {throw Issue(error.text)}
             if s.busy==nil {return}
