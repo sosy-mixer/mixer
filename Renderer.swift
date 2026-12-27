@@ -89,11 +89,8 @@ final class Renderer {
         let outgoing=items[i-1],len=min(c.transition.frames,c.frames,outgoing.frames)
         guard len>0,frame-c.start<len else{return incoming}
         let progress=Double(frame-c.start+1)/Double(len+1)
-        let aEnd=outgoing.time(outgoing.end-1)
-        let delta=aEnd-outgoing.time(max(outgoing.start,outgoing.end-2))
-        let bound=m.source(outgoing.asset)?.duration ?? aEnd
-        // Use only selected material. If no overlap handles exist, hold the last selected frame.
-        let at=(aEnd+delta*Double(frame-c.start+1)).clamped(outgoing.map.map{$0.v}.min() ?? 0,min(bound,outgoing.map.map{$0.v}.max() ?? bound))
+        // Cut boundaries are exclusive. Never decode the next shot as a transition handle.
+        let at=outgoing.time(outgoing.end-1)
         let previous=try image(outgoing,at:outgoing.end-1,timeOverride:at)
         let a=analysis.point(outgoing,at),b=analysis.point(c,c.time(frame))
         let shift=XY((a?.x ?? 0.5)-(b?.x ?? 0.5),(a?.y ?? 0.5)-(b?.y ?? 0.5))
