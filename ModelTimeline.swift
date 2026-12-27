@@ -160,7 +160,7 @@ struct SceneBoard {
     private func compose(_ cut:ModelCut)throws->[Clip] {
         var result=[Clip](),position=0
         let step=Double(fps),rate=Double(cut.speed)/100
-        let weight=Double(cut.power)/100
+        let weight=(Double(cut.power)/100)*(profile.enabled ? profile.amplitude.clamped(0,1):1)
         let pace=profile.enabled ? profile.pace:1
         let beatLength=(bpm>=20 && bpm<=400 ? 60.0/bpm:0.5)/pace
         let firstBeat=music.filter{$0>0}
@@ -171,7 +171,7 @@ struct SceneBoard {
             let shot=choices[id],slice=shot.piece
             let available=max(1,Int(floor(slice.length*step/rate+0.00001)))
             let bound=min(limit,locked.first{$0.start>position}?.start ?? limit)
-            let room=min(available,bound-position)
+            let room=min(available,bound-position,position==0 ? 3*fps:limit)
             if room<1 {break}
             let beatTarget=max(1,Int((step*beatLength*Double(cut.beats)).rounded()))
             let next=firstBeat.filter{$0>position && $0<=position+room}
@@ -234,7 +234,7 @@ extension ModelCut {
         default:break
         }
         for (k,v) in colors{clip.set(k,v)}
-        let amplitude=Double(power)*0.0017
+        let amplitude=Double(power)*0.0017*(profile.enabled ? profile.amplitude.clamped(0,1.5):1)
         switch move {
         case "push","pull":
             clip.tracks["scale"]=[Key(0,move=="push" ? 1:1+amplitude,Curve(type:.smooth)),Key(1,move=="push" ? 1+amplitude:1)]

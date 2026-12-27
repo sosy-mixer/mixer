@@ -77,6 +77,7 @@ struct CopiedTrack {
     var undo=[MovieProject]()
     var redo=[MovieProject]()
     private var operation:Task<Void,Never>?
+    var evaluatingModel=false
     private var token=UUID()
     private var pulse:Activity<BuildPulse>?
     private var pendingScans=Set<UUID>()
@@ -252,7 +253,10 @@ struct CopiedTrack {
             }
         }
         self.operation=Task {
+            let awake=UIApplication.shared.isIdleTimerDisabled
+            UIApplication.shared.isIdleTimerDisabled=true
             defer{
+                UIApplication.shared.isIdleTimerDisabled=awake
                 endPulse()
                 if token==t {busy=nil;self.operation=nil;resumeAnalysis()}
             }

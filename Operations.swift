@@ -166,6 +166,9 @@ extension Studio {
         let inputs=ids
         invalidateModelChoice()
         run(model.title){ [self] signal in
+            evaluatingModel=true
+            defer{evaluatingModel=false}
+            player.dropAudio()
             let pending:LocalProposal
             if generate {
                 guard movie.sources.contains(where:{inputs.contains($0.id) && $0.kind == .video}) else{throw Issue(L("Önce bir video seç","Select a source video first"))}

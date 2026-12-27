@@ -107,7 +107,7 @@ struct DirectorPanel:View {
                 Picker(L("Konuşma dili","Speech language"),selection:$language){
                     ForEach(Lexicon.locales,id:\.self){code in Text(Lexicon.name(code)).tag(code)}
                 }
-                Text(L("Yerel dil modeli gerekir. Ritim için eklediğin ses tanıma dışında kalır. Her kurgu otomatik satırları yeniler, kilitli satırlar korunur.","Requires an on-device model. Music is excluded. Each cut replaces generated lines, keeping pinned lines.")).micro()
+                Text(L("Ayrı bir cihaz içi konuşma modeli gerekir. Ritim için eklediğin ses tanıma dışında kalır. Her kurgu otomatik satırları yeniler, kilitli satırlar korunur.","Requires a separate on-device speech model. Music is excluded. Each cut replaces generated lines, keeping pinned lines.")).micro()
             }
         }.block()
     }

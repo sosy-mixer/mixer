@@ -221,7 +221,7 @@ struct SettingsView:View {
             FileButton(.voice){Label(s.voiceInstalled ? L("Modeli değiştir","Replace model"):L("Model yükle","Install model"),systemImage:"cpu")}.buttonStyle(.glass)
             if s.voiceInstalled{Button(L("Modeli kaldır","Remove model"),role:.destructive){wipeVoice=true}}
         }.block()
-        .task(id:s.epoch){
+        .task(id:"\(s.epoch)-\(s.modelRevision)"){
             let d=s.depot
             let pair=await Task.detached{(d.bytes(d.root),d.bytes(d.cache))}.value
             stored=pair.0;cache=pair.1

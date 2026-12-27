@@ -42,11 +42,13 @@ struct Root:View{
         .onReceive(NotificationCenter.default.publisher(for:ProcessInfo.thermalStateDidChangeNotification)){_ in
             switch ProcessInfo.processInfo.thermalState{
             case .critical,.serious:
+                if ProcessInfo.processInfo.thermalState == .critical && s.evaluatingModel {s.cancel()}
                 player.pause();s.warnings=L("Aygıt sıcak. Soğumasını bekle veya önizleme çözünürlüğünü değiştir.","Device is hot. Let it cool or adjust preview quality.")
             default:s.warnings=""
             }
         }
         .onReceive(NotificationCenter.default.publisher(for:UIApplication.didReceiveMemoryWarningNotification)){_ in
+            if s.evaluatingModel {s.cancel()}
             player.pause();player.dropAudio();s.warnings=L("Bellek azaldı. Diğer uygulamaları kapat veya daha küçük önizleme seç.","Low memory. Close other apps or lower preview resolution.")
             s.relievePressure()
         }
