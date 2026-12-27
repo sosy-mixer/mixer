@@ -320,3 +320,17 @@ extension MovieProject {
         }
     }
 }
+
+extension MovieProject {
+    mutating func matchAudioLength()throws{
+        guard let id=rhythm.source,let c=clip(id),!locked(c),c.group==nil,row(c.lane)?.role == .audio,
+              let lane=lanes.first(where:{$0.role == .picture}),let end=ordered(lane.id).last?.end,end>c.start,
+              let media=source(c.asset),c.map.count==2,c.map[1].v>c.map[0].v else{return}
+        let rate=(c.map[1].v-c.map[0].v)/Double(c.frames)
+        let maxFrames=Int(((media.duration-c.map[0].v)/max(rate,0.000001)).rounded())
+        let amount=min(maxFrames,end-c.start)
+        guard amount>0 else{return}
+        try change(id){v in v.frames=amount;v.map[1].v=min(media.duration,v.map[0].v+Double(amount)*rate)}
+        if let item=clip(id){setRhythm(item)}
+    }
+}

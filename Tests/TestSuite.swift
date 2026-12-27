@@ -88,7 +88,7 @@ enum TestSuite {
         var tweak=seed
         try tweak.apply(Plan.parse("shake ekle"),selected:[b.id])
         precondition(tweak.clip(a.id)==a && tweak.clip(b.id)?.get("shake")==0.7)
-        precondition(AssistantEngine.available==false || !Template.allCases.isEmpty)
+        precondition(!Template.allCases.isEmpty)
         print("PASS word timings, SRT, 10 templates x 3 variants, exact Turkish command, drop actions, scoped revision and locked item")
         let root=FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer{try? FileManager.default.removeItem(at:root)}

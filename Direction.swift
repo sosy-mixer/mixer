@@ -1,7 +1,5 @@
 import Foundation
-#if canImport(FoundationModels) && os(iOS)
-import FoundationModels
-#endif
+
 
 enum Template: String, Codable, CaseIterable, Identifiable {
     case rage="Rage",phonk="Phonk",velocity="Velocity",emotional="Emotional AMV",cinema="Cinematic AMV"
@@ -83,6 +81,7 @@ struct Plan:Codable,Equatable,Identifiable {
         }
         guard remove.allSatisfy({Param.all.contains($0)}) else{throw Issue("Unknown property")}
     }
+    #if os(Linux)
     static func parse(_ prompt:String)->Plan {
         let q=prompt.lowercased(with:Locale(identifier:"tr_TR")).folding(options:.diacriticInsensitive,locale:Locale(identifier:"en_US")).replacingOccurrences(of:"ı",with:"i")
         func has(_ terms:String...)->Bool {terms.contains{q.contains($0)}}
@@ -120,38 +119,7 @@ struct Plan:Codable,Equatable,Identifiable {
         if has("tum efektleri kaldir","remove all effects") {p.remove=Param.fx}
         return p
     }
-}
-enum AssistantEngine {
-    static func resolve(_ prompt:String,usingModel:Bool)async throws->Plan {
-        let local=Plan.parse(prompt)
-        if (try? local.validate()) != nil {return local}
-        #if canImport(FoundationModels) && os(iOS)
-        if usingModel,case .available=SystemLanguageModel.default.availability {
-            let rules="""
-            Translate only explicit requested edits into JSON. Do not include commentary. Optional keys are style (exactly one of \(Template.allCases.map{$0.rawValue})), generate (bool, only for a fresh montage), keys (dictionary String:Double with keys \(Param.fx+Param.color)), beat (same type on music beats), atDrop (bool), speed (0.25 to 4), join (one of \(Join.allCases.map{$0.rawValue})), remove (array of property names), loop (bool). Only include requested changes. Never return code, URLs, media or file paths. If unsure return {}.
-            """
-            let session=LanguageModelSession(instructions:rules)
-            let answer=try await session.respond(to:String(prompt.prefix(900)))
-            let t=answer.content
-            if let l=t.firstIndex(of:"{"),let r=t.lastIndex(of:"}"),r>l {
-                struct Proposed:Decodable {
-                    var style:Template?;var generate:Bool?;var keys:[String:Double]?;var beat:[String:Double]?
-                    var atDrop:Bool?;var speed:Double?;var join:Join?;var remove:[String]?;var loop:Bool?
-                }
-                let m=try JSONDecoder().decode(Proposed.self,from:Data(t[l...r].utf8))
-                let p=Plan(instruction:prompt,generate:m.generate ?? false,style:m.style,keys:m.keys ?? [:],join:m.join,beat:m.beat ?? [:],atDrop:m.atDrop ?? false,speed:m.speed,remove:m.remove ?? [],loop:m.loop,engine:"Apple Intelligence")
-                try p.validate();return p
-            }
-        }
-        #endif
-        throw Issue("Use a supported edit command or enable an available on-device language model.")
-    }
-    static var available:Bool {
-        #if canImport(FoundationModels) && os(iOS)
-        if case .available=SystemLanguageModel.default.availability {return true}
-        #endif
-        return false
-    }
+    #endif
 }
 extension Clip {
     mutating func pulses(_ values:[String:Double],marks:[Int],fps:Int) {
@@ -194,6 +162,7 @@ struct CutReport {
     let report:SceneReview
     let mediaIDs:[UUID]
 }
+#if !os(iOS) || SOSY_SMOKE
 enum Montage {
     static func generate(_ movie:MovieProject,inputs:[UUID:Footage],style:Template,seconds:Double,mode:CutMode?=nil)throws->CutReport {
         let files=movie.sources.filter{$0.kind == .video && inputs[$0.id] != nil}
@@ -282,6 +251,7 @@ enum Montage {
         return CutReport(options:all,report:plans[0].review,mediaIDs:files.map{$0.id})
     }
 }
+#endif
 extension MovieProject {
     mutating func pick(_ index:Int)throws {
         guard options.indices.contains(index),let l=lanes.first(where:{$0.role == .picture}),!l.locked else{throw Issue("No editable sequence")}

@@ -19,8 +19,12 @@ extension Studio {
 // sometimes inaccurate type identifier reported by cloud document providers.
 struct DocumentScope:ViewModifier {
     @EnvironmentObject var s:Studio
+    var root=false
     func body(content:Content)->some View {
-        content.sheet(item:$s.documentRequest){request in
+        let request=Binding<DocumentRequest?>(get:{(s.tray==nil)==root ? s.documentRequest:nil},set:{value in
+            if (s.tray==nil)==root {s.documentRequest=value}
+        })
+        return content.sheet(item:request){request in
             SourcePicker(multiple:request.intent.multiple){urls in
                 if let other=s.documentRequest,other.id != request.id {return}
                 s.documentRequest=nil

@@ -178,7 +178,6 @@ struct SettingsView:View {
     @AppStorage("haptics") var feedbackEnabled=true
     @AppStorage("dimFlashes") var dim=false
     @AppStorage("scanImport") var thorough=false
-    @AppStorage("appleAI") var model=true
     @AppStorage("activities") var activities=false
     @AppStorage("clearOnExit") var clear=false
     @State private var cache:Int64=0
@@ -205,10 +204,9 @@ struct SettingsView:View {
             Toggle(L("İçe aktarırken her kareyi tara","Scan each frame during import"),isOn:$thorough)
             Text(L("AI kurgu için tam tarama her zaman yapılır. MP4 özgün dosyalardan üretilir.","AI editing always scans every frame. MP4 uses the original media.")).micro()
         }.block()
+        ModelControls()
         VStack(alignment:.leading,spacing:13){
             GroupTitle(L("Yerel işlem ve gizlilik","Local processing and privacy"))
-            Toggle(L("Apple Intelligence","Apple Intelligence"),isOn:$model).disabled(!AssistantEngine.available)
-            Text(AssistantEngine.available ? L("Yalnızca yerel dil modeli. Tanınan komutlar doğrudan kurallara dönüşür.","On-device language model only. Recognized commands use local rules."):L("Dil modeli kullanılamıyor. Yerel komut kuralları kullanılabilir.","Language model unavailable. Local command rules remain available.")).micro()
             Toggle(L("Canlı Etkinlikler","Live Activities"),isOn:$activities)
             Text(L("Kilit ekranında yalnızca yüzde gösterilir. İmzalı bileşen ve sistem izni gerekir.","Only progress appears on the Lock Screen. Requires a signed widget and system permission.")).micro()
             Toggle(L("Kapatınca önbelleği sil","Clear cache on project close"),isOn:$clear)

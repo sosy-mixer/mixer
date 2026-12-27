@@ -62,7 +62,7 @@ struct MediaIO {
             let asset=AVURLAsset(url:url,options:[AVURLAssetPreferPreciseDurationAndTimingKey:true])
             let video=asset.tracks(withMediaType:.video).first
             let audio=asset.tracks(withMediaType:.audio).first
-            guard let track=(kind == .audio ? audio:video) else{throw Issue("Unsupported or inaccessible media")}
+            guard let track=(kind == .audio ? audio:video) else{throw Issue(kind == .audio ? L("Ses kanalı okunamadı. MP3, M4A, WAV veya sesli bir video seç.","No readable audio. Choose an MP3, M4A, WAV or video with sound."):L("Video okunamadı. MP4 veya MOV seç. Müzik için Ses ekle’yi kullan.","Cannot read video. Choose MP4 or MOV. Use Add audio for music."))}
             let t=track.timeRange
             guard t.duration.seconds.isFinite,t.duration.seconds>0,t.duration.seconds<=86400,t.start.seconds.isFinite else{throw Issue("Invalid media length")}
             m.firstPTS=t.start.seconds;m.duration=t.duration.seconds;m.sound=audio != nil

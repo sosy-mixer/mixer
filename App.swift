@@ -30,9 +30,10 @@ struct Root:View{
         ZStack{
             Surface()
             if s.active{Editor(player:player).transition(.opacity.combined(with:.move(edge:.trailing)))}
-            else{Home().modifier(DocumentScope()).transition(.opacity)}
+            else{Home().modifier(DocumentScope(root:true)).transition(.opacity)}
         }.animation(reduced ? nil:.snappy(duration:0.32),value:s.active)
         .task{
+            if s.busy==nil {ModelVault.cleanIncomplete()}
             s.refresh()
             #if SOSY_SMOKE
             await Smoke.launch(s)

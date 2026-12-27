@@ -148,48 +148,91 @@ extension Studio {
             if showAfter {show(.analysis)}
         }
     }
-    func request(_ prompt:String) {
-        let useModel=UserDefaults.standard.object(forKey:"appleAI") as? Bool ?? true
-        plan=nil
-        run(L("Komut inceleniyor","Interpreting request")){ [self] _ in
-            let p=try await AssistantEngine.resolve(prompt,usingModel:useModel)
-            try Task.checkCancellation();try p.validate();plan=p
-            if let style=p.style {template=style}
+    func askModel(_ prompt:String,generate:Bool,onlySelection:Bool,keepSound:Bool){
+        let model=modelChoice
+        guard ModelVault.installed(model) else{
+            notify(L("Önce seçtiğin modeli indir veya Dosyalar’dan yükle.","Download or import the selected model first."));return
         }
-    }
-    func direct(_ command:Plan,onlySelection:Bool,trimMusic:Bool,captionLanguage:String?=nil){
-        let style=command.style ?? template,duration=target
-        let selection=onlySelection ? self.selection:[]
-        let movie=project
-        var ids=aiSources
+        let style=template,duration=target
+        let brief=prompt.trimmingCharacters(in:.whitespacesAndNewlines)
+        let text=brief.isEmpty && generate ? style.rawValue:brief
+        guard !text.isEmpty else{notify(L("Komutunu yaz.","Enter a request."));return}
+        guard text.count<=460 else{notify(L("Komutu 460 karaktere kısalt.","Limit your request to 460 characters."));return}
+        let chosen=onlySelection && !generate ? self.selection:[]
+        let movie=project,revision=epoch,sources=aiSources
+        let metal=UserDefaults.standard.bool(forKey:"qwenMetal")
+        var ids=sources
         if movie.profile.enabled,let ref=movie.profile.reference {ids.insert(ref)}
         let inputs=ids
-        run(command.generate ? L("Üç kurgu hazırlanıyor","Creating three cuts"):L("Düzenleniyor","Revising edit")){ [self] signal in
-            try command.validate()
-            var cuts:CutReport?
-            if command.generate {
+        invalidateModelChoice()
+        run(model.title){ [self] signal in
+            let pending:LocalProposal
+            if generate {
                 guard movie.sources.contains(where:{inputs.contains($0.id) && $0.kind == .video}) else{throw Issue(L("Önce bir video seç","Select a source video first"))}
                 try await collect(inputs,report:signal)
                 let material=scans.filter{inputs.contains($0.key)}
-                signal(nil,L("Sahneler ve vurgular eşleniyor","Matching scenes and accents"))
-                cuts=try await offline {try Montage.generate(movie,inputs:material,style:style,seconds:duration)}
-            }else if onlySelection && selection.isEmpty {throw Issue(L("Önce bir klip seç","Select a clip first"))}
-            try Task.checkCancellation()
-            var next=movie
-            try next.apply(command,selected:selection,edits:cuts)
-            if command.generate && trimMusic {try next.matchAudioLength()}
-            if command.generate {
-                next.clearDirectorCaptions()
-                try next.check(movie)
-                if let language=captionLanguage {next=try await withCaptions(next,language:language,signal:signal)}
+                signal(nil,L("Kareler sahnelere ayrılıyor","Preparing measured shots"))
+                pending=try await offline {
+                    let board=try SceneBoard.prepare(movie,inputs:material,style:style,seconds:duration,keepSound:keepSound)
+                    try Task.checkCancellation()
+                    let output=try ModelVault.infer(model,packet:board.packet(text),metal:metal,report:signal)
+                    let (variants,report)=try board.decode(output)
+                    let plan=Plan(instruction:text,generate:true,style:style,engine:model.title)
+                    let proposal=LocalProposal(model:model,plan:plan,report:report,variants:variants,
+                        epoch:revision,sources:sources,selection:[],project:movie.id,length:duration,keepSound:keepSound)
+                    for index in variants.indices{_=try proposal.projectCopy(movie,variant:index,trimMusic:false)}
+                    return proposal
+                }
+            }else{
+                if onlySelection && chosen.isEmpty {throw Issue(L("Önce bir klip seç","Select a clip first"))}
+                let mainLane=movie.lanes.first{$0.role == .picture}?.id
+                let targets=movie.clips.filter{c in
+                    movie.row(c.lane)?.role == .picture && !movie.locked(c) &&
+                    (onlySelection ? chosen.contains(c.id):(c.lane==mainLane && c.group==nil))
+                }
+                guard !targets.isEmpty else{throw Issue(L("Düzenlenebilir bir görüntü klibi seç.","Select an unlocked picture clip."))}
+                let beats=movie.rhythm.beats.contains{t in targets.contains{$0.active(t)}}
+                let drops=movie.rhythm.drops.contains{t in targets.contains{$0.active(t)}}
+                let hints=targets.prefix(6).map{c in
+                    let keys=(Param.fx+Param.color).filter{c.tracks[$0] != nil || c.get($0) != Param.initial($0)}
+                    return String(c.frames)+" frames. "+keys.prefix(8).map{$0+"="+number(c.get($0),1)}.joined(separator:", ")
+                }.joined(separator:"\n")
+                let context="\(targets.count) editable clips. Beats \(beats), drops \(drops).\n"+hints
+                let packet=LanguagePacket.revision(text,selection:context,hasDrops:drops,hasBeats:beats)
+                let output=try await offline {try ModelVault.infer(model,packet:packet,metal:metal,report:signal)}
+                let command=try ModelChange.plan(output,request:text,model:model.title)
+                pending=LocalProposal(model:model,plan:command,report:nil,variants:[],epoch:revision,sources:sources,
+                                      selection:chosen,project:movie.id,length:duration,keepSound:keepSound)
+                _=try pending.projectCopy(movie,variant:0,trimMusic:false)
             }
             try Task.checkCancellation()
+            guard project.id==movie.id,epoch==revision,modelChoice==model,sources==aiSources else{
+                throw Issue(L("Proje değişti. Yeni plan iste.","Project changed. Request a fresh plan."))
+            }
+            proposal=pending
+        }
+    }
+    func applyProposal(_ pending:LocalProposal,variant:Int,trimMusic:Bool,captionLanguage:String?=nil){
+        let command=pending.plan
+        guard proposal?.id==pending.id,pending.epoch==epoch,modelChoice==pending.model,pending.sources==aiSources,
+              !command.generate || (pending.length==target && command.style==template),
+              pending.selection.isEmpty || pending.selection==selection else{
+            invalidateModelChoice()
+            notify(L("Seçim veya proje değişti. Yeni plan iste.","The selection or project changed. Request a fresh plan."));return
+        }
+        run(L("Plan uygulanıyor","Applying proposal")){ [self] signal in
+            var next=try pending.projectCopy(project,variant:variant,trimMusic:trimMusic)
+            if command.generate,let language=captionLanguage {
+                next=try await withCaptions(next,language:language,signal:signal)
+            }
+            try Task.checkCancellation()
+            guard pending.epoch==epoch,proposal?.id==pending.id else{throw Issue("Project changed")}
             let accepted=edit(command.engine+" · "+String(command.instruction.prefix(280)),at:command.generate ? 0:frame,{$0=next})
             if accepted {
-                if let review=cuts?.report {
+                if let review=pending.report?.report {
                     engineReport += "  ·  \(review.accepted.count) "+L("aday","candidates")+"  ·  \(review.omitted.count) "+L("elenen","omitted")
                 }
-                plan=nil;autoStart=false
+                proposal=nil;autoStart=false
                 if command.generate {choose(project.at(frame,.picture).first?.id)}
                 tray=nil
             }
@@ -283,18 +326,5 @@ extension Studio {
         if active && id==project.id {player.releaseAll();scans=[:];proof=nil;srt=nil;package=nil}
         attempt{try depot.flush(id);epoch+=1}
         if active && id==project.id {analyze(showAfter:false)}
-    }
-}
-extension MovieProject {
-    mutating func matchAudioLength()throws{
-        guard let id=rhythm.source,let c=clip(id),!locked(c),c.group==nil,row(c.lane)?.role == .audio,
-              let lane=lanes.first(where:{$0.role == .picture}),let end=ordered(lane.id).last?.end,end>c.start,
-              let media=source(c.asset),c.map.count==2,c.map[1].v>c.map[0].v else{return}
-        let rate=(c.map[1].v-c.map[0].v)/Double(c.frames)
-        let maxFrames=Int(((media.duration-c.map[0].v)/max(rate,0.000001)).rounded())
-        let amount=min(maxFrames,end-c.start)
-        guard amount>0 else{return}
-        try change(id){v in v.frames=amount;v.map[1].v=min(media.duration,v.map[0].v+Double(amount)*rate)}
-        if let item=clip(id){setRhythm(item)}
     }
 }
