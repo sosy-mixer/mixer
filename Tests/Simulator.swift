@@ -35,12 +35,18 @@ import CoreImage
             put("home");try await waitFor("home-ok")
             let url=dir.appendingPathComponent("Ribbon.mov"),audio=dir.appendingPathComponent("Pulse.caf")
             try await offline {try await EndToEnd.fixture(url);try EndToEnd.audio(audio)}
-            let p=MovieProject(name:"Prism")
-            try s.depot.save(p);s.open(p)
+            s.create("Prism","Shorts",.vertical,30,false)
+            let p=s.project
+            guard s.active,s.tray == .media,p.folder=="Shorts" else{throw Issue("New project failed")}
             s.loadURLs([url,audio],intent:.media)
             try await waitForStudio(s)
             guard s.project.sources.count==2,s.project.clips.count==2,s.project.rhythm.beats.count>=4,
                   let item=s.project.clips.first,let audioClip=s.project.clips.last else{throw Issue("Import failed")}
+            s.tray=nil
+            let media=s.project.sources[0]
+            let imported=s.depot.original(p.id,media)
+            let frame=try await MediaIO.inspectFrame(imported,seconds:0.5,limit:160,exact:true)
+            guard frame.width>0 && frame.width<=160 else {throw Issue("Thumbnail missing")}
             s.choose(item.id);s.player.seek(48)
             s.action(.split(item.id,48),"Split")
             let pieces=s.project.ordered(s.project.lanes[0].id)
@@ -59,6 +65,13 @@ import CoreImage
             guard s.player.image != nil else{throw Issue("No preview image")}
             s.persist();let restored=try s.depot.read(p.id)
             guard restored.clips==s.project.clips,restored.lastFrame==60 else{throw Issue("Autosave failed")}
+            s.close()
+            guard !s.active else {throw Issue("Project failed to close")}
+            s.openID(p.id)
+            guard s.active,s.frame==60,s.project.clips==restored.clips else{throw Issue("Project reopen lost edits")}
+            s.choose(pieces[1].id)
+            try await Task.sleep(nanoseconds:1_500_000_000)
+            guard s.player.image != nil else{throw Issue("Preview missing after reopening")}
             put("editor");try await waitFor("editor-ok")
             s.show(.assistant)
             try await Task.sleep(nanoseconds:1_500_000_000)
@@ -76,12 +89,22 @@ import CoreImage
             guard s.project.options.count==3,let src=item.asset,s.scans[src]?.count==120 else{throw Issue("Direction or frame count failed")}
             s.option(1,trimMusic:true)
             guard s.project.choice==1 else{throw Issue("Alternate cut not applied")}
+            s.travel(true)
+            guard s.project.choice==0 else{throw Issue("Undo edit variant failed")}
+            s.travel(false)
+            guard s.project.choice==1 else{throw Issue("Redo edit variant failed")}
             s.broadcast(OutputSpec(edge:720,mbps:6))
             try await waitForStudio(s)
             guard let proof=s.proof,proof.frames==s.project.duration,proof.soundExpected else{throw Issue("No video or sound")}
             let test=try AudioPulse.analyze(proof.url)
             guard test.windows.contains(where:{$0.v>0.01}) else{throw Issue("Exported audio is silent")}
-            put("verified","PASS imported movie and PCM, real waveform, split, undo and redo, active keyframes, text, save and reopen, 120 frames, 3 plans, apply alternate, render \(proof.width)x\(proof.height) \(proof.frames) frames and nonzero AAC")
+            let local=s.io
+            let path=try await offline{try await local.proxy(media)}
+            let thumbnail=try await MediaIO.inspectFrame(path,seconds:0.5,limit:130)
+            let before=try Data(contentsOf:url)
+            let after=try Data(contentsOf:imported)
+            guard before==after,path != imported,thumbnail.width>0 else{throw Issue("Proxy or original content changed")}
+            put("verified","PASS create, imported movie and PCM, thumbnail and proxy, real waveform, split, undo and redo, active keyframes, text, save and reopen, 120 frames, 3 plans, undo and redo alternate, render \(proof.width)x\(proof.height) \(proof.frames) frames and nonzero AAC")
         }catch{put("failed",String(describing:error)+" · "+error.localizedDescription)}
     }
 }

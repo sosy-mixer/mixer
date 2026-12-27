@@ -1,13 +1,13 @@
 # Sosy Edit AI · 210 özellik için doğrulama raporu
 
-[İncelenen kaynak](https://github.com/sosy-mixer/mixer/tree/8623464a74c5d0ea9cd91b0249aafec31366e7a7) · iPhone · iOS 26 ve sonrası
+[İncelenen kaynak](https://github.com/sosy-mixer/mixer/tree/e793701d65f82ad0c09acf807f0ac40a1bc37312) · iPhone · iOS 26 ve sonrası
 
 Her satır bir ürün gereksinimi. Bir veri modeli veya işlem testi, ilgili ekranın ve fiziksel iPhone davranışının sınandığı anlamına gelmez. **210 özelliğin tamamının çalıştığı doğrulanmadı.**
 
 | Kaynak durumu | Adet |
 |---|---:|
-| Uygulandı | 179 |
-| Koşullu veya kısmi | 31 |
+| Uygulandı | 180 |
+| Koşullu veya kısmi | 30 |
 | Uygulaması bekliyor | 0 |
 | Toplam | 210 |
 
@@ -19,7 +19,7 @@ Her satır bir ürün gereksinimi. Bir veri modeli veya işlem testi, ilgili ekr
 
 ## Doğrulama kayıtları
 
-- **L** [Swift ve C++ test çıktıları](https://github.com/sosy-mixer/mixer/actions/runs/52157437658). Zaman çizelgesi, proje dosyaları, ses örnekleri ve kurgu planı doğrulandı. Görsel kalite veya etkileşim testi bu grupta yok.
+- **L** [Swift ve C++ test çıktıları](https://github.com/sosy-mixer/mixer/actions/runs/52157972454). Zaman çizelgesi, proje dosyaları, ses örnekleri ve kurgu planı doğrulandı. Görsel kalite veya etkileşim testi bu grupta yok.
 - **F** [1.800 kare](Tests/AllFrames.py), [değişken hız](Tests/VariableRate.py) ve [piksel ölçümleri](Tests/Metrics.cpp). FFmpeg + C++ ile çekirdek algoritmanın sentetik H.264 testi.
 - **A** [Apple video okuma testi](https://github.com/sosy-mixer/mixer/actions/runs/52152487349). Xcode 26.6 ve AVAssetReader ile 207 örnek. Cihaz testi yapılmadı.
 - [Test kayıtları ve kapsam](TESTS.md). **L** işaretli kurgu ve referans testlerinde yerel örnek sinyaller ve ölçüm dizileri kullanıldı. Bu sonuçlar model doğruluğu ya da cihaz performansı ölçümü değildir.
@@ -243,7 +243,7 @@ Fiziksel iPhone, sertifika, Photos izinleri, termal dayanım ve ProMotion için 
 | 125 | Bass boost | Uygulandı | L | 92 Hz geniş bant bas kontrolü |
 | 126 | Kompresör | Uygulandı | L | Seviyeye bağlı kazanç |
 | 127 | Limiter | Uygulandı | L | dB cinsinden çıkış tavanı |
-| 128 | Gürültü azaltma | Kısmi | L | Düşük seviyeli arka plan için gürültü kapısı |
+| 128 | Gürültü azaltma | Uygulandı | L | Beş frekans bölgesinin yerel gürültü tabanına göre yumuşak azaltma. Testte 440 Hz ölçüm sinyali kullanıldı |
 | 129 | Vokal ayırma | Kısmi | Bekliyor | Core ML bağdaştırıcısı. Uyumlu 48 kHz stereo model dahil değil |
 | 130 | Normalizasyon | Uygulandı | L | Kaynağın ölçülen tepe genliğine göre kazanç |
 

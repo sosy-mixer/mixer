@@ -51,7 +51,7 @@ reach(){
   done
 }
 for shot in home editor director; do
-  reach "$shot" 100
+  reach "$shot" 130
   xcrun simctl io "$DEVICE" screenshot --type=png "$RESULT/$shot.png"
   sips -Z 920 -s format jpeg -s formatOptions 76 "$RESULT/$shot.png" --out "$RESULT/$shot.jpg" >/dev/null
   echo "PASS captured iPhone 17 Pro $shot"

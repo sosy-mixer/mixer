@@ -1,12 +1,12 @@
 # Sosy Edit AI · doğrulama kayıtları
 
-[Özellik tablosu](FEATURES.md) · [Kaynak ağacı](https://github.com/sosy-mixer/mixer/tree/8623464a74c5d0ea9cd91b0249aafec31366e7a7)
+[Özellik tablosu](FEATURES.md) · [Kaynak ağacı](https://github.com/sosy-mixer/mixer/tree/e793701d65f82ad0c09acf807f0ac40a1bc37312)
 
 Uygulama, simülatör, bilgisayar ve fiziksel iPhone sonuçları ayrı değerlendirilir. Ölçümlerde kişisel medya yok. Sinyaller, test desenleri ve sahne ölçümleri test sırasında üretilir. Tek bir test satırı birden çok özelliği, bir özellik de birden çok test grubunu kapsayabilir.
 
 ## Zaman çizelgesi, ses ve kurgu
 
-[Swift ve C++ işi](https://github.com/sosy-mixer/mixer/actions/runs/52157437658/job/161282271573) · 8623464a74. Çıktının PASS satırları aşağıda. İlgili komut `bash ci.sh tests`. `RUNNER_TEMP` yazılabilir geçici bir dizin olmalı.
+[Swift ve C++ işi](https://github.com/sosy-mixer/mixer/actions/runs/52157972454/job/161283960576) · e793701d65. Çıktının PASS satırları aşağıda. İlgili komut `bash ci.sh tests`. `RUNNER_TEMP` yazılabilir geçici bir dizin olmalı.
 
 Bu işte tüm Swift dosyaları ayrıştırılıyor. Apple arayüzleri ve kodlayıcıları Linux'ta derlenmiyor. [Özellik testleri](Tests/FeatureChecks.swift), [regresyonlar](Tests/Regression.swift), [zamanlama](Tests/CheckTiming.swift), [kurgu](Tests/CheckCuration.swift), [model](Tests/TestSuite.swift) ve [C++](Tests/Metrics.cpp) gerçek işlem kodunu çağırıyor. Referans profili için ölçüm dizileri oluşturuluyor. Örneğin bir kutunun hareketinden metin animasyonu tahmini denetleniyor. Bu deney Vision'ın gerçek videolardaki tanıma başarısını ölçmüyor.
 
@@ -22,6 +22,7 @@ PASS rejected invalid project ranges and unsafe paths
 PASS project list, rename and folder, automatic revision, favorite, cache byte count and purge without modifying source
 PASS stacked visual, audio and grading layers, PiP, snap, group movement, replace, velocity, all animated motion and FX keys, easing and two subtitle tracks
 PASS cached 120 time-stamped measurements, sharpness, zoom, shake, color, text motion and beat estimates, profile overrides and reference exclusion
+PASS 2x pitch test: protected 439 and unprotected 879 cycles, stationary noise change -10.65165637204959 dB, active probe power ratio 0.9804791019508567
 PASS integer timeline: split, Bezier continuity, ripple, roll, slip, slide, reorder, group, lock, reverse, hold, extract, canvas and FPS
 PASS word timings, SRT, 10 templates x 3 variants, exact Turkish command, drop actions, scoped revision and locked item
 PASS local archives, undo deletion, manual checkpoint, clone, streaming media package and truncated-package rejection

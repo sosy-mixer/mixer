@@ -36,13 +36,13 @@ struct PlaybackControls:View {
     let expanded:Bool
     let toggle:()->Void
     var body:some View{
-        HStack(spacing:9){
+        HStack(spacing:3){
             VStack(alignment:.leading,spacing:1){
                 Text(code(player.frame,s.project.fps)).font(.system(size:12,weight:.semibold,design:.monospaced))
                 Text(clock(s.project.seconds)).font(.system(size:10,weight:.medium,design:.monospaced)).foregroundStyle(.secondary)
-            }.frame(width:74,alignment:.leading)
+            }.frame(width:76,alignment:.leading).lineLimit(1).minimumScaleFactor(0.8)
             Spacer(minLength:0)
-            Button{player.pause();player.seek(player.frame-1)}label:{Image(systemName:"backward.end.fill").frame(width:29,height:38)}
+            Button{player.pause();player.seek(player.frame-1)}label:{Image(systemName:"backward.end.fill").frame(width:44,height:44).contentShape(Rectangle())}
                 .accessibilityLabel(L("Önceki kare","Previous frame"))
             Button{player.toggle();feedback()}label:{
                 ZStack{
@@ -51,17 +51,17 @@ struct PlaybackControls:View {
                         Circle().trim(from:0,to:x).stroke(Color.iris,lineWidth:2.5).rotationEffect(.degrees(-90))
                         Image(systemName:"stop.fill").font(.caption)
                     }else{Image(systemName:player.playing ? "pause.fill":"play.fill").font(.headline).contentTransition(.symbolEffect(.replace))}
-                }.frame(width:42,height:42)
+                }.frame(width:44,height:44)
             }.accessibilityLabel(player.playing ? L("Duraklat","Pause"):L("Oynat","Play"))
-            Button{player.pause();player.seek(player.frame+1)}label:{Image(systemName:"forward.end.fill").frame(width:29,height:38)}.accessibilityLabel(L("Sonraki kare","Next frame"))
+            Button{player.pause();player.seek(player.frame+1)}label:{Image(systemName:"forward.end.fill").frame(width:44,height:44).contentShape(Rectangle())}.accessibilityLabel(L("Sonraki kare","Next frame"))
             Spacer(minLength:0)
             HStack(spacing:4){
-                Image(systemName:"rectangle.split.2x1").frame(width:35,height:40).contentShape(Rectangle())
+                Image(systemName:"rectangle.split.2x1").frame(width:44,height:44).contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance:0).onChanged{_ in player.compare(true)}.onEnded{_ in player.compare(false)})
                     .accessibilityLabel(L("Basılı tutarak karşılaştır","Hold to compare")).accessibilityAddTraits(.isButton)
                     .accessibilityAction{player.compare(!player.comparing)}
-                Button(action:toggle){Image(systemName:expanded ? "arrow.down.right.and.arrow.up.left":"arrow.up.left.and.arrow.down.right").frame(width:35,height:40)}.accessibilityLabel(L("Tam ekran","Full screen"))
-            }.frame(width:74)
+                Button(action:toggle){Image(systemName:expanded ? "arrow.down.right.and.arrow.up.left":"arrow.up.left.and.arrow.down.right").frame(width:44,height:44).contentShape(Rectangle())}.accessibilityLabel(L("Tam ekran","Full screen"))
+            }.frame(width:92)
         }.buttonStyle(.plain).disabled(s.project.duration==0)
     }
 }
@@ -155,15 +155,15 @@ struct Editor:View {
         }
     }
     var titleBar:some View{
-        HStack(spacing:9){
+        HStack(spacing:4){
             RoundAction("chevron.left",L("Ana ekran","Home"),size:37){s.close()}
             Button{s.show(.project)}label:{
                 HStack(spacing:5){Text(s.project.name).font(.subheadline.weight(.semibold)).lineLimit(1);Image(systemName:"chevron.down").font(.caption2)}
                     .frame(maxHeight:40).contentShape(Rectangle())
             }.buttonStyle(.plain)
             Spacer(minLength:0)
-            Button{s.travel(true)}label:{Image(systemName:"arrow.uturn.backward").frame(width:28,height:38)}.disabled(!s.canUndo).accessibilityLabel(L("Geri al","Undo"))
-            Button{s.travel(false)}label:{Image(systemName:"arrow.uturn.forward").frame(width:28,height:38)}.disabled(!s.canRedo).accessibilityLabel(L("Yinele","Redo"))
+            Button{s.travel(true)}label:{Image(systemName:"arrow.uturn.backward").frame(width:44,height:44).contentShape(Rectangle())}.disabled(!s.canUndo).accessibilityLabel(L("Geri al","Undo"))
+            Button{s.travel(false)}label:{Image(systemName:"arrow.uturn.forward").frame(width:44,height:44).contentShape(Rectangle())}.disabled(!s.canRedo).accessibilityLabel(L("Yinele","Redo"))
             Button{s.show(.export)}label:{Image(systemName:"square.and.arrow.up").font(.system(size:15,weight:.semibold)).frame(width:26,height:24)}.buttonStyle(.glassProminent).tint(.iris).disabled(s.project.duration==0).accessibilityLabel(L("Dışa aktar","Export"))
         }.buttonStyle(.plain)
     }

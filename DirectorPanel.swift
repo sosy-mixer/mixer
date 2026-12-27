@@ -12,6 +12,12 @@ struct DirectorPanel:View {
     var captionLanguage:String? {autoCaptions ? language:nil}
     var videos:[Source]{s.project.sources.filter{$0.kind == .video}}
     var body:some View{
+        cuts
+        inputs
+        styles
+        assistant
+    }
+    @ViewBuilder private var cuts:some View {
         if !s.project.options.isEmpty {
             VStack(alignment:.leading,spacing:11){
                 GroupTitle(L("Kurgular","Cuts"),s.project.style)
@@ -29,6 +35,8 @@ struct DirectorPanel:View {
                 if !s.engineReport.isEmpty {Text(s.engineReport).micro()}
             }.block()
         }
+    }
+    private var inputs:some View {
         VStack(alignment:.leading,spacing:13){
             GroupTitle(L("Kaynaklar","Sources"),"\(s.aiSources.count) / \(videos.count)")
             MediaButtons()
@@ -64,6 +72,8 @@ struct DirectorPanel:View {
         .onAppear {
             if let code=s.project.directorLanguage {language=code;autoCaptions=true}
         }
+    }
+    private var styles:some View {
         VStack(alignment:.leading,spacing:12){
             GroupTitle(L("Stil","Style"),s.template.rawValue)
             ScrollView(.horizontal,showsIndicators:false){
@@ -92,6 +102,8 @@ struct DirectorPanel:View {
                 s.direct(Plan(instruction:s.template.rawValue,generate:true,style:s.template),onlySelection:false,trimMusic:matchDuration,captionLanguage:captionLanguage)
             }.disabled(s.aiSources.isEmpty)
         }.block()
+    }
+    private var assistant:some View {
         VStack(alignment:.leading,spacing:14){
             GroupTitle(L("Kurgu asistanı","Edit assistant"))
             Text(L("Komut kuralları cihazda çalışır. Desteklenmeyen komutlar için varsa Apple’ın yerel dil modeli kullanılır.","Commands use local rules, with an optional on-device Apple language model for other requests.")).micro()

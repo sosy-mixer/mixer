@@ -120,8 +120,8 @@ struct SheetContents:View{
                 if tray == .assistant{Image(systemName:"sparkles").foregroundStyle(Color.iris)}
                 Text(tray.label).font(.title3.bold()).lineLimit(1);Spacer()
                 if s.active && monitor {
-                    Button{s.travel(true)}label:{Image(systemName:"arrow.uturn.backward").frame(width:32,height:34)}.disabled(!s.canUndo)
-                    Button{s.travel(false)}label:{Image(systemName:"arrow.uturn.forward").frame(width:32,height:34)}.disabled(!s.canRedo)
+                    Button{s.travel(true)}label:{Image(systemName:"arrow.uturn.backward").frame(width:44,height:44).contentShape(Rectangle())}.disabled(!s.canUndo)
+                    Button{s.travel(false)}label:{Image(systemName:"arrow.uturn.forward").frame(width:44,height:44).contentShape(Rectangle())}.disabled(!s.canRedo)
                 }
                 RoundAction("checkmark",L("Bitti","Done"),size:36){s.tray=nil}
             }.padding(.top,18).padding(.bottom,6).padding(.horizontal,19)

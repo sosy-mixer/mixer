@@ -43,8 +43,11 @@ struct RoundAction:View {
     let action:()->Void
     init(_ icon:String,_ title:String,size:CGFloat=40,action:@escaping ()->Void){self.icon=icon;self.title=title;self.size=size;self.action=action}
     var body:some View{
-        Button(action:action){Image(systemName:icon).font(.system(size:size*0.406,weight:.semibold)).frame(width:size,height:size).contentShape(Circle())}
-            .buttonStyle(.plain).glassEffect(.regular.interactive(),in:.circle).accessibilityLabel(title)
+        Button(action:action){
+            Image(systemName:icon).font(.system(size:size*0.406,weight:.semibold))
+                .frame(width:size,height:size).glassEffect(.regular.interactive(),in:.circle)
+                .frame(minWidth:44,minHeight:44).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(title)
     }
 }
 struct Primary:View {

@@ -9,7 +9,7 @@ func L(_ tr:String,_ en:String)->String {
     let language=UserDefaults.standard.string(forKey:"language") ?? (Locale.preferredLanguages.first?.hasPrefix("tr")==true ? "tr":"en")
     return language=="tr" ? tr:en
 }
-func feedback(_ strength:UIImpactFeedbackGenerator.FeedbackStyle = .light){
+@MainActor func feedback(_ strength:UIImpactFeedbackGenerator.FeedbackStyle = .light){
     if (UserDefaults.standard.object(forKey:"haptics") as? Bool) ?? true {
         UIImpactFeedbackGenerator(style:strength).impactOccurred()
     }
