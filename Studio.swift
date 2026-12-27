@@ -124,7 +124,7 @@ struct CopiedTrack {
     func close(){
         guard busy==nil else{return}
         project.lastFrame=frame
-        attempt {try depot.save(project);reset();active=false;tray=nil;project=MovieProject(name:"");refresh()}
+        attempt {try depot.save(project);let id=project.id;reset();if UserDefaults.standard.bool(forKey:"clearOnExit"){try? depot.flush(id)};active=false;tray=nil;project=MovieProject(name:"");refresh()}
     }
     private func reset(){
         player.releaseAll();scans=[:];revisions=[];proof=nil;package=nil;srt=nil
