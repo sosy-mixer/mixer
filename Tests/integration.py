@@ -50,6 +50,22 @@ def check():
             assert (screens / path.name).read_bytes() == path.read_bytes()
         view = (root / "Koda/App/RootView.swift").read_text()
         assert view.count(".mixerResetTabPaths") == 1
+        tabs = (root / "Luma/App/MainTabView.swift").read_text()
+        bar = (root / "Luma/App/MixerTabBar.swift").read_text()
+        assert "MiniPlayerAccessory" not in view and "TabView(selection:" not in view
+        assert view.count("MainTabView(") == 1
+        for tab in ("home", "discover", "radio", "library", "search", "videos", "subscriptions", "watched", "videoSearch"):
+            assert f"{tab}Path: $" + tab + "Path" in view
+            assert f"case .{tab}: $" + tab + "Path" in tabs
+            assert f"id: .{tab}," in bar
+        assert '.matchedTransitionSource(id: "player", in: playerTransition)' in tabs
+        assert '.zoom(sourceID: "player", in: playerTransition)' in view
+        assert "safeAreaInset(edge: .bottom" in tabs and "!model.isSelectingSongs" in tabs
+        assert "accessibilityHidden(!active)" in tabs and "allowsHitTesting(active)" in tabs
+        assert "spring(response: 0.35, dampingFraction: 0.8)" in tabs
+        assert 'matchedGeometryEffect(id: "tabPill"' in bar and ".glassEffect(.clear," in bar
+        assert bar.count("UIImpactFeedbackGenerator(style: .soft).impactOccurred()") == 1
+        assert (root / "Luma/Notices/PosterLab-LICENSE.txt").is_file()
         now_playing = (root / "Koda/Player/NowPlayingView.swift").read_text()
         assert "MixerPlainPlayer()" in now_playing
         assert "MixingCovers(artwork: player.current?.artwork" in now_playing

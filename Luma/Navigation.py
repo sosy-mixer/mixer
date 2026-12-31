@@ -18,26 +18,25 @@ def apply(root: Path) -> None:
             source = source.replace(old, new, 1)
         changes[path] = source.rstrip() + "\n" + marker
 
-    def phone_tabs(text):
-        # Keep the existing video stacks available for deep links; profiles are local on iOS.
-        begin = text.index("        return TabView(selection: $model.selectedTab) {")
-        end = text.index("        // Each mode opens on its own Home.", begin)
-        old = text[begin:end]
-        first_video = old.index('                Tab("Home", systemImage: "play.rectangle.fill",')
-        after_video = old.rindex("            }\n        }\n")
-        video = old[first_video:after_video]
-        video = "".join("    " + line for line in video.splitlines(keepends=True))
-        return old, """        return Group {
-            if model.settings.mode == .music {
-                MainTabView(homePath: $homePath, discoverPath: $discoverPath,
-                            radioPath: $radioPath, libraryPath: $libraryPath, searchPath: $searchPath)
-                    .id(model.roster.activeID)
-            } else {
-                TabView(selection: $model.selectedTab) {
-""" + video + """                }
-            }
-        }
-"""
+    def dock(source):
+        """Replace both the pinned shell and the previous split music/video shell."""
+        if "videoSearchPath: $videoSearchPath" in source:
+            return source
+        start = source.index("        return ", source.index("        @Bindable var model = model"))
+        modes = source.index("        // Each mode opens on its own Home.", start)
+        bar = source.index("        .tabBarMinimizeBehavior(.onScrollDown)", modes)
+        cover = source.index("        .fullScreenCover(isPresented: $showsNowPlaying)", bar)
+        old_accessory = source.index("#if os(iOS)\n/// The mini player as the tab bar", cover)
+        return source[:start] + """        return MainTabView(
+            homePath: $homePath, discoverPath: $discoverPath, radioPath: $radioPath,
+            libraryPath: $libraryPath, searchPath: $searchPath, videosPath: $videosPath,
+            subscriptionsPath: $subscriptionsPath, watchedPath: $watchedPath,
+            videoSearchPath: $videoSearchPath, showsNowPlaying: $showsNowPlaying,
+            showsVideoBar: showsVideoBar, playerTransition: playerTransition
+        )
+        .id(model.roster.activeID)
+""" + source[modes:bar] + """        .scrollEdgeEffectStyle(.soft, for: .all)
+""" + source[cover:old_accessory].rstrip() + "\n" + marker
 
     # Shared AppIntents indexing and environment injection stay available to both platforms.
     patch("App/KodaApp.swift",
@@ -48,7 +47,6 @@ def apply(root: Path) -> None:
           ("    case home, radio, library, search\n", "    case home, discover, radio, library, search\n"),
           ("case .home, .radio, .library, .search: .music", "case .home, .discover, .radio, .library, .search: .music"))
     patch("App/RootView.swift",
-          phone_tabs,
           ("    @State private var homePath: [Route] = []",
            "    @State private var homePath: [Route] = []\n    @State private var discoverPath: [Route] = []"),
           ("            case .home: homePath = []",
@@ -68,5 +66,8 @@ def apply(root: Path) -> None:
                 .keyboardShortcut("d", modifiers: [.command, .option])
             #endif
             Button("Radio") { model.go(to: .radio) }'''))
+    # Run on already prepared Xcode trees too, without repeating the route patches.
+    shell = root / "Koda/App/RootView.swift"
+    changes[shell] = dock(changes[shell] if shell in changes else shell.read_text())
     for path, source in changes.items():
         path.write_text(source)

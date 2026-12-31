@@ -2,6 +2,10 @@
 
 This Luma iPhone edition uses the Mixer catalog and native playback session. Home, Discover, Radio, Library and Search use local profiles without a sign-in prompt. Luma server sync and Last.fm are disabled. Now Playing uses the cover photo, portrait controls, queue, lyrics and native crossfade. The app keeps the existing bundle identifier, library, widgets, EQ, Standard and Pro listening modes and profile chat history. It does not install music synthesis models. Existing recordings remain on disk.
 
+## Navigation
+
+The clear glass tab bar adapts Poster Lab 1.1.1 by gerdaroot and Johnny Franks under the [MIT license](Luma/Notices/PosterLab-LICENSE.txt). A tab change moves the selection and fades in its page with the same spring. Tap the selected tab to return to its root. Each tab keeps a navigation path. The mini player sits above the bar. Reduce Motion and Reduce Transparency follow iOS settings.
+
 ## Best Part Loop
 
 In Now Playing, open **… → Best Part Loop → Find best part** to find and repeat a short highlight. The active time-range button stops the loop. Hold it or open **… → Best Part Loop** to repeat 8, 16 or 32 seconds from the playhead. Near the end, the range is shortened to fit. You can also type “En iyi kısmı tekrarla”, “Buradan tekrarla”, “Döngüyü kapat” or “Loop the best part”.
@@ -26,9 +30,9 @@ Use Node 24 and npm for a clean source build. Run `bash build.sh --prepare` to r
 
 In GitHub Actions, `Mixer-Xcode` contains the prepared project in `Source/Luma.xcodeproj` and the build scripts. The separate `Mixer-iPhone` artifact contains the IPA only after Xcode finishes successfully.
 
-Derived from [iKoda by Ivorisnoob](https://github.com/Ivorisnoob/iKoda/tree/44fb8e1415c33fc9e8c1ced36e276ca88e406064) under GPLv3. The pinned upstream source and these patches form the corresponding source. Modified 24 December 2026.
+Derived from [iKoda by Ivorisnoob](https://github.com/Ivorisnoob/iKoda/tree/44fb8e1415c33fc9e8c1ced36e276ca88e406064) under GPLv3. The pinned upstream source and these patches form the corresponding source. Modified 31 December 2026.
 
 
 The player uses [Luma Music 1.0.0-rc4](https://github.com/GimGyumin/Luma-Music/tree/5dab2a83525f20e57883a771f27ef7c7390ee442), derived from Cassette by Mathieu Dubart, with modifications by Kyumin. The MPL 2.0 notices are in Luma/Notices.
 
-The embedded lyrics web component uses [Folia by chthollyphile](https://github.com/chthollyphile/folia-major/tree/20381e2ad5faa65f5effd6419c918ab10c8d1761) under AGPLv3. Folia/build.sh fetches the exact source and lockfile, applies the iOS host in Folia/ and bundles the visualizer and its license locally. The build inputs are [available on this branch](https://github.com/dundaryusa3-spec/mixer/tree/ios-mixer-chat). The web component is independent of playback. The native layer sends the current song, artwork, lyric lines, timing and three band levels to the local renderer.
+The embedded lyrics web component uses [Folia by chthollyphile](https://github.com/chthollyphile/folia-major/tree/20381e2ad5faa65f5effd6419c918ab10c8d1761) under AGPLv3. Folia/build.sh fetches the exact source and lockfile, applies the iOS host in Folia/ and bundles the visualizer and its license locally. The build inputs are [available on this branch](https://github.com/sosy-mixer/mixer/tree/ios-mixer-expo). The web component is independent of playback. The native layer sends the current song, artwork, lyric lines, timing and three band levels to the local renderer.
