@@ -1,13 +1,13 @@
 name: Mixer iPhone
 on:
   push:
-    branches: [ios-mixer-chat-arm64]
+    branches: [ios-mixer-restore-iphone]
   workflow_dispatch:
     inputs:
       mac:
         description: Mac for the iPhone build
         type: choice
-        default: xcode-27
+        default: macos-26-intel
         options:
           - macos-26-intel
           - macos-15-intel
@@ -21,15 +21,15 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: mixer-ios-arm64-26-${{ github.ref }}
+  group: mixer-ios-restore-${{ github.ref }}
   cancel-in-progress: true
 jobs:
   iphone:
     name: iphone
-    runs-on: ${{ inputs.mac || 'xcode-27' }}
+    runs-on: ${{ inputs.mac || 'macos-26-intel' }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/setup-node@v6
@@ -39,8 +39,9 @@ jobs:
         run: |
           sw_vers
           uname -m
-          if [[ "$(sw_vers -productVersion | cut -d. -f1)" == 15 ]]; then
-            export DEVELOPER_DIR=/Applications/Xcode_26.3.app/Contents/Developer
+          pick=$(ls -d /Applications/Xcode_26*.app | grep -v -E '(beta|RC)' | sort -V | tail -1 || true)
+          if [[ -n "$pick" ]]; then
+            export DEVELOPER_DIR="$pick/Contents/Developer"
             echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
           fi
           xcodebuild -version
@@ -50,7 +51,7 @@ jobs:
         run: bash build.sh --test
       - name: Compile arm64 and package Mixer
         run: bash build.sh
-      - uses: actions/upload-artifact@v7.0.2
+      - uses: actions/upload-artifact@v4
         with:
           name: Mixer-iPhone
           path: Mixer-Luma.ipa
@@ -62,7 +63,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7.0.1
+      - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - uses: actions/setup-node@v6
@@ -73,7 +74,7 @@ jobs:
       - name: Bundle and exercise all 4 Folia lyric animations
         run: FOLIA_TEST=1 bash Folia/build.sh
       - name: Package fully integrated Xcode source
-        uses: actions/upload-artifact@v7.0.2
+        uses: actions/upload-artifact@v4
         with:
           name: Mixer-Xcode
           if-no-files-found: error
@@ -82,6 +83,7 @@ jobs:
             Tests/
             iOS/
             Loop/
+            Features/
             Luma/
             Folia/
             integrate.py
