@@ -6,6 +6,10 @@ This Luma iPhone edition uses the Mixer catalog and native playback session. Hom
 
 The clear glass tab bar adapts Poster Lab 1.1.1 by gerdaroot and Johnny Franks under the [MIT license](Luma/Notices/PosterLab-LICENSE.txt). A tab change moves the selection and fades in its page with the same spring. Tap the selected tab to return to its root. Each tab keeps a navigation path. The mini player sits above the bar. Reduce Motion and Reduce Transparency follow iOS settings.
 
+## Back Up and Restore
+
+Open **Settings → Back Up and Restore → Restore from Backup** and choose a file from Files or iCloud Drive. Mixer reads a local copy and checks the contents even when the file has a different extension. Confirm the filename and counts before replacing the current library. A ZIP containing one iPhone library backup also works within the archive reader's size limits. A Koda Android archive offers an additive import. For a preferences backup use **Settings → Mixer → Dosyadan geri yükle**. Cancel leaves your data unchanged.
+
 ## Best Part Loop
 
 In Now Playing, open **… → Best Part Loop → Find best part** to find and repeat a short highlight. The active time-range button stops the loop. Hold it or open **… → Best Part Loop** to repeat 8, 16 or 32 seconds from the playhead. Near the end, the range is shortened to fit. You can also type “En iyi kısmı tekrarla”, “Buradan tekrarla”, “Döngüyü kapat” or “Loop the best part”.

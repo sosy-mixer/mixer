@@ -24,6 +24,7 @@ def check():
         shutil.copytree(repo / "iOS", stage / "iOS")
         shutil.copytree(repo / "Loop", stage / "Loop")
         shutil.copytree(repo / "Luma", stage / "Luma")
+        shutil.copytree(repo / "Features", stage / "Features")
         cmd = [sys.executable, str(repo / "integrate.py")]
         subprocess.run(cmd, cwd=stage, check=True)
         first = snapshot(root)
@@ -43,6 +44,16 @@ def check():
         assert "group.io.sosy.acestep" in shared["com.apple.security.application-groups"]
 
         screens = root / "Koda/Screens"
+        settings = (screens / "SettingsView.swift").read_text()
+        assert settings.count("MixerBackupSettingsView()") == 1
+        picker = (root / "Luma/App/MixerBackupPicker.swift").read_text()
+        options = (root / "Luma/App/MixerOptions.swift").read_text()
+        assert "forOpeningContentTypes: [.data, .item], asCopy: true" in picker
+        assert "onDismiss: loadCopy" in picker and "documentPickerWasCancelled" in picker
+        assert "mixerBackupImporter(isPresented: $reading" in options and ".fileImporter(" not in options
+        assert 'Button("Replace Library", role: .destructive)' in picker
+        assert picker.count("try library.restore(from: data)") == 1
+        assert (root / "KodaCore/Sources/KodaCore/Library/MixerLibraryImport.swift").read_bytes() == (stage / "Features/MixerLibraryImport.swift").read_bytes()
         for name in ("Home", "Library", "Radio", "Search"):
             code = (screens / (name + "View.swift")).read_text()
             assert code.count('MixerAIButton(section: "' + name + '")') == 1

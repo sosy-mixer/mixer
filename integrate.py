@@ -527,6 +527,14 @@ widgets = 'KodaWidgets/KodaWidgets.swift'
 if 'MixerIslandWidget()' not in (root/widgets).read_text():
     edit(widgets, '        DownloadActivityWidget()', '        MixerIslandWidget()\n        DownloadActivityWidget()')
 pref = 'Koda/Screens/SettingsView.swift'
+# Present a single copy-mode picker for iPhone restores. Keep the Mac importer intact.
+shutil.copyfile("Features/MixerLibraryImport.swift", root/"KodaCore/Sources/KodaCore/Library/MixerLibraryImport.swift")
+if "MixerBackupSettingsView()" not in (root/pref).read_text():
+    edit(pref, '                        BackupSettingsView()', '''                        #if os(iOS)
+                        MixerBackupSettingsView()
+                        #else
+                        BackupSettingsView()
+                        #endif''')
 if 'MixerOptions()' not in (root/pref).read_text():
     edit(pref, '                    Toggle(isOn: $player.autoplay) {', '''                    #if os(iOS)
                     NavigationLink { MixerOptions() } label: {

@@ -92,14 +92,15 @@ struct MixerOptions: View {
         .fileExporter(isPresented: $writing, document: export, contentType: .json, defaultFilename: "Mixer") { result in
             if case .failure(let error) = result { message = error.localizedDescription }
         }
-        .fileImporter(isPresented: $reading, allowedContentTypes: [.json]) { result in
+        .mixerBackupImporter(isPresented: $reading, limit: 4_000_000, decode: { $0 }) { result in
             do {
-                let url = try result.get()
-                let access = url.startAccessingSecurityScopedResource()
-                defer { if access { url.stopAccessingSecurityScopedResource() } }
-                let data = try Data(contentsOf: url)
-                guard data.count <= 4_000_000, let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
-                      !object.isEmpty, object.allSatisfy({ valid($0.key, $0.value) }) else {
+                let data = try result.get().value
+                let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+                if json?["format"] as? String == "koda-ios-library" {
+                    message = "Bu bir kütüphane yedeği. Back Up and Restore → Restore from Backup yolunu kullan."
+                    return
+                }
+                guard let object = json, !object.isEmpty, object.allSatisfy({ valid($0.key, $0.value) }) else {
                     message = "Geçerli bir Mixer ayar yedeği seç."; return
                 }
                 incoming = object
@@ -109,10 +110,12 @@ struct MixerOptions: View {
         .confirmationDialog("Dosyadaki ayarları uygula?", isPresented: $confirm) {
             Button("Uygula") {
                 for (key, value) in incoming { UserDefaults.standard.set(value, forKey: key) }
+                incoming = [:]
                 revision += 1
                 player.refreshMixerProfile()
                 message = "Ayarlar yüklendi. Tüm değişiklikler için uygulamayı yeniden aç."
             }
+            Button("Vazgeç", role: .cancel) { incoming = [:] }
         }
         .alert("Mixer", isPresented: Binding(get: { !message.isEmpty }, set: { if !$0 { message = "" } })) { Button("Tamam") {} } message: { Text(message) }
     }
